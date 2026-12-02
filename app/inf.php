@@ -1,7 +1,7 @@
 <?php
 defined('DD') or exit;
 
-/* Influencers: Sourabh's workbook (influencer-code orders by month, cost and realisation, affiliate list, payouts, barter).
+/* Influencers: the influencer workbook (handled by Bhanu Verma from December 2026) (influencer-code orders by month, cost and realisation, affiliate list, payouts, barter).
    Bank, UPI, PAN, phone and address columns in that workbook are never read. */
 
 const INF_SHEET_ID = '18KpmD704i8LmFQ0Y9-g4hgu2U-wkFeijWJ_oSx81jdA';
@@ -10,6 +10,9 @@ function inf_migrate(PDO $pdo): void
 {
     $pdo->exec("CREATE TABLE IF NOT EXISTS inf_order (month TEXT NOT NULL, day TEXT NOT NULL, oid TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', amount REAL NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'sale', value REAL NOT NULL DEFAULT 0, cogs REAL NOT NULL DEFAULT 0, ship REAL NOT NULL DEFAULT 0, products TEXT NOT NULL DEFAULT '')");
+    $have = array_column($pdo->query('PRAGMA table_info(inf_order)')->fetchAll(), 'name');
+    foreach (['qty' => 'REAL', 'tot' => 'REAL', 'realv' => 'REAL'] as $c => $t) { if (!in_array($c, $have, true)) { $pdo->exec("ALTER TABLE inf_order ADD COLUMN $c $t NOT NULL DEFAULT 0"); } }
+    try { $pdo->prepare("UPDATE gsync_links SET label = ? WHERE sheet_id = ? AND label = ?")->execute(['Influencers (Bhanu Verma)', INF_SHEET_ID, 'Influencers (Sourabh)']); } catch (Throwable $e) { /* never block start-up */ }
     $pdo->exec("CREATE TABLE IF NOT EXISTS inf_line (month TEXT NOT NULL, oid TEXT NOT NULL DEFAULT '', product TEXT NOT NULL, cogs REAL NOT NULL DEFAULT 0)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS inf_code (code TEXT PRIMARY KEY, disp TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', insta TEXT NOT NULL DEFAULT '', stack TEXT NOT NULL DEFAULT '', comm TEXT NOT NULL DEFAULT '')");
     $pdo->exec("CREATE TABLE IF NOT EXISTS inf_perf (month TEXT PRIMARY KEY, sales REAL NOT NULL DEFAULT 0, spend REAL NOT NULL DEFAULT 0)");
@@ -22,7 +25,7 @@ function inf_migrate(PDO $pdo): void
             $has = $pdo->prepare('SELECT 1 FROM gsync_links WHERE sheet_id = ?'); $has->execute([INF_SHEET_ID]);
             if (!$has->fetchColumn()) {
                 $pdo->prepare("INSERT INTO gsync_links (label, kind, user_id, sheet_id, url, every_min, created_at, month) VALUES (?,?,?,?,?,?,?,?)")
-                    ->execute(['Influencers (Sourabh)', 'inf', 0, INF_SHEET_ID, 'https://docs.google.com/spreadsheets/d/' . INF_SHEET_ID . '/edit', 5, date('Y-m-d H:i:s'), '']);
+                    ->execute(['Influencers (Bhanu Verma)', 'inf', 0, INF_SHEET_ID, 'https://docs.google.com/spreadsheets/d/' . INF_SHEET_ID . '/edit', 5, date('Y-m-d H:i:s'), '']);
             }
             $pdo->exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('seed_inf_sheet', '1')");
         }
@@ -106,7 +109,7 @@ function inf_import(string $path): string
             if ($hasOrd && $hasCode) { $hi = $i; $h = $hh; break; }
         }
         if ($hi < 0) { continue; }
-        $col = ['date' => -1, 'oid' => -1, 'code' => -1, 'amt' => -1, 'st' => -1, 'transit' => -1, 'prod' => -1, 'cogs' => -1, 'ship' => -1, 'total' => -1];
+        $col = ['date' => -1, 'oid' => -1, 'code' => -1, 'amt' => -1, 'st' => -1, 'transit' => -1, 'prod' => -1, 'cogs' => -1, 'ship' => -1, 'total' => -1, 'qty' => -1, 'real' => -1];
         foreach ($h as $i => $c) {
             if (preg_match('/^date/', $c)) { $col['date'] = $i; }
             elseif (str_contains($c, 'transit')) { $col['transit'] = $i; }
@@ -118,6 +121,8 @@ function inf_import(string $path): string
             elseif ($c === 'cogs') { $col['cogs'] = $i; }
             elseif (preg_match('/^shipping/', $c)) { $col['ship'] = $i; }
             elseif ($c === 'total') { $col['total'] = $i; }
+            elseif (preg_match('/^(quantity|qty)/', $c)) { $col['qty'] = $i; }
+            elseif (str_contains($c, 'realis')) { $col['real'] = $i; }
         }
         if ($col['date'] < 0) { $col['date'] = 0; }   // a tab whose date header is blank or odd (the date sits in the first column)
         if ($col['oid'] < 0 || $col['code'] < 0 || $col['amt'] < 0) { continue; }
@@ -148,12 +153,14 @@ function inf_import(string $path): string
                 $amount = $num($r[$col['amt']] ?? 0); [$st, $kind] = inf_status($col['st'] >= 0 ? (string)($r[$col['st']] ?? '') : '', $amount);
                 $tv = $col['transit'] >= 0 ? $num($r[$col['transit']] ?? 0) : 0.0;
                 $cur = ['month' => $ym, 'day' => $day, 'oid' => $oid, 'code' => $code, 'amount' => $amount, 'status' => $st, 'kind' => $kind, 'value' => $kind === 'sale' ? $amount : max($tv, $amount),
-                        'cogs' => 0.0, 'ship' => $col['ship'] >= 0 ? $num($r[$col['ship']] ?? 0) : 0.0, 'products' => []];
+                        'cogs' => 0.0, 'ship' => $col['ship'] >= 0 ? $num($r[$col['ship']] ?? 0) : 0.0, 'products' => [],
+                        'tot' => $col['total'] >= 0 ? $num($r[$col['total']] ?? 0) : 0.0, 'realv' => $col['real'] >= 0 ? $num($r[$col['real']] ?? 0) : 0.0, 'qty' => 0.0];
                 if ($code !== '' && !isset($codeSeen[$code])) { $codeSeen[$code] = trim((string)($r[$col['code']] ?? '')); }
             }
             if ($cur === null) { continue; }
             if ($prod !== '' || $cg > 0) {
                 $cur['cogs'] += $cg;
+                if ($col['qty'] >= 0) { $cur['qty'] += $num($r[$col['qty']] ?? 0); }
                 foreach (preg_split('/\R/', $prod) as $p) {
                     $p = trim(preg_replace('/^\d+\s*[.)]\s*/', '', trim($p))); if ($p === '') { continue; }
                     $cur['products'][] = $p; $lines[] = [$ym, $oid, mb_strtolower(preg_replace('/\s+/', ' ', $p)), $p === trim($prod) ? $cg : 0.0];
@@ -222,8 +229,8 @@ function inf_import(string $path): string
     $pdo = db(); $pdo->beginTransaction();
     try {
         foreach (['inf_order', 'inf_line', 'inf_code', 'inf_perf', 'inf_pay', 'inf_barter', 'inf_meta'] as $tb) { $pdo->exec("DELETE FROM $tb"); }
-        $io = $pdo->prepare('INSERT INTO inf_order (month, day, oid, code, amount, status, kind, value, cogs, ship, products) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
-        foreach ($orders as $o) { if ($o['kind'] === 'skip') { continue; } $io->execute([$o['month'], $o['day'], $o['oid'], $o['code'], $o['amount'], $o['status'], $o['kind'], $o['value'], $o['cogs'], $o['ship'], mb_substr(implode('; ', $o['products']), 0, 300)]); }
+        $io = $pdo->prepare('INSERT INTO inf_order (month, day, oid, code, amount, status, kind, value, cogs, ship, products, qty, tot, realv) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        foreach ($orders as $o) { if ($o['kind'] === 'skip') { continue; } $io->execute([$o['month'], $o['day'], $o['oid'], $o['code'], $o['amount'], $o['status'], $o['kind'], $o['value'], $o['cogs'], $o['ship'], mb_substr(implode('; ', $o['products']), 0, 300), $o['qty'], $o['tot'], $o['realv']]); }
         $il = $pdo->prepare('INSERT INTO inf_line (month, oid, product, cogs) VALUES (?,?,?,?)'); foreach ($lines as $l) { $il->execute([$l[0], $l[1], mb_substr($l[2], 0, 100), $l[3]]); }
         $ic = $pdo->prepare('INSERT OR REPLACE INTO inf_code (code, disp, name, insta, stack, comm) VALUES (?,?,?,?,?,?)'); foreach ($codes as $k => $c) { $ic->execute([$k, $c['disp'] ?? $k, $c['name'] ?? '', $c['insta'] ?? '', $c['stack'] ?? '', $c['comm'] ?? '']); }
         $ip = $pdo->prepare('INSERT INTO inf_perf (month, sales, spend) VALUES (?,?,?)'); foreach ($perf as $ym => $p) { $ip->execute([$ym, $p[0], $p[1]]); }
@@ -233,4 +240,26 @@ function inf_import(string $path): string
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
     return 'Read ' . count($orders) . ' influencer orders across ' . count($cand) . ' months, ' . count($codes) . ' codes, ' . count($pays) . ' payouts, ' . count($barter) . ' barter rows.';
+}
+
+
+/** From December 2026 Bhanu Verma sells Inside Sales and Influencer: this adds the two. Inside Sales comes from his line on the main sheet, influencer sales from the influencer workbook. */
+function bhanu_combined_card(string $month): void
+{
+    if ($month < '2026-12' || !preg_match('/^\d{4}-\d{2}$/', $month)) { return; }
+    $d = track_load($month); $e = null;
+    foreach ($d['ents'] as $x) { if (str_starts_with(track_key(track_alias($x['name'])), 'bhanu') || str_starts_with(track_key($x['name']), 'bhanu')) { $e = $x; break; } }
+    $st = db()->prepare("SELECT COALESCE(SUM(amount),0) s, COUNT(*) n FROM inf_order WHERE kind = 'sale' AND month = ?"); $st->execute([$month]); $r = $st->fetch();
+    $inside = (float)($e['achieved'] ?? 0); $inf = (float)$r['s']; $target = (float)($e['monthly'] ?? 0); $all = $inside + $inf;
+    ?>
+<section class="card" style="margin-bottom:14px">
+  <div class="card__h"><h2>Bhanu Verma · Inside Sales + Influencer</h2><span class="muted tiny"><?= h(date('F Y', strtotime($month . '-01'))) ?></span></div>
+  <div class="kpis kpis--4">
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Inside Sales</span></div><strong class="kpi__v"><?= h(inr_short($inside)) ?></strong><span class="kpi__s">from the main sheet</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Influencer</span></div><strong class="kpi__v"><?= h(inr_short($inf)) ?></strong><span class="kpi__s"><?= (int)$r['n'] ?> code orders</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Together</span></div><strong class="kpi__v"><?= h(inr_short($all)) ?></strong><span class="kpi__s">Inside Sales + Influencer</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Target</span></div><strong class="kpi__v"><?= $target > 0 ? h(inr_short($target)) : '–' ?></strong><span class="kpi__s"><?= $target > 0 ? round($all / $target * 100) . '% reached' : 'not set' ?></span></div>
+  </div>
+</section>
+<?php
 }

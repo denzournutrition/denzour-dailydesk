@@ -1,6 +1,6 @@
 <?php
 defined('DD') or exit;
-/* Influencers: Sourabh (brand manager). Influencer-code sales are already inside Shopify, so nothing here is added to the Sales overview total. */
+/* Influencers: Bhanu Verma (from December 2026; Sourabh before). Influencer-code sales are already inside Shopify, so nothing here is added to the Sales overview total. */
 $pdo = db(); $today = today();
 $q = fn(string $sql, array $a = []) => (function () use ($pdo, $sql, $a) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); })();
 $one = fn(string $sql, array $a = []) => ($q($sql, $a)[0] ?? []);
@@ -24,17 +24,19 @@ $meta = []; foreach ($q('SELECT k, v FROM inf_meta') as $r) { $meta[$r['k']] = $
 layout_head('Influencers');
 ?>
 <div class="pagehead">
-  <div><h1>Influencers</h1><p class="muted">Sourabh, brand manager: influencer-code sales, cost, payouts and barter · <?= h($mLabel) ?><?= isset($meta['synced_at']) ? ' · sheet read ' . h(fmt_date(substr($meta['synced_at'], 0, 10))) . ' ' . h(substr($meta['synced_at'], 11, 5)) : '' ?></p></div>
+  <div><h1>Influencers</h1><p class="muted">Bhanu Verma: influencer-code sales, cost, payouts and barter · <?= h($mLabel) ?><?= isset($meta['synced_at']) ? ' · sheet read ' . h(fmt_date(substr($meta['synced_at'], 0, 10))) . ' ' . h(substr($meta['synced_at'], 11, 5)) : '' ?></p></div>
   <div class="pagehead__r">
     <form method="get" class="inline"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="<?= h($tabNow) ?>">
       <select name="month" onchange="this.form.submit()" aria-label="Month"><option value="all" <?= $all ? 'selected' : '' ?>>All months</option><?php foreach ($months as $mo): ?><option value="<?= h($mo) ?>" <?= $mo === $m ? 'selected' : '' ?>><?= h(date('F Y', strtotime($mo . '-01'))) ?></option><?php endforeach; ?></select></form></div>
 </div>
 <?php if (!$has): ?>
-<section class="card"><p class="muted">No influencer data yet. The workbook is linked under Admin, Google Sheets ("Influencers (Sourabh)") and is read every 5 minutes; press Sync now there to read it immediately.</p></section>
+<section class="card"><p class="muted">No influencer data yet. The workbook is linked under Admin, Google Sheets ("Influencers (Bhanu Verma)") and is read every 5 minutes; press Sync now there to read it immediately.</p></section>
 <?php layout_foot(); return; endif; ?>
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabs as $tk => $tl): ?><a class="btn btn--sm <?= $tk === $tabNow ? '' : 'btn--ghost' ?>" href="<?= h(url('infdash', ['t' => $tk] + $keep)) ?>"><?= h($tl) ?></a> <?php endforeach; ?></div>
 
-<?php track_person_panel(isset($m) ? (string)$m : '', 'sourabh', 'Sourabh · Influencers'); ?>
+<?php $pm = isset($m) ? (string)$m : '';
+bhanu_combined_card($pm);
+track_person_panel($pm, $pm >= '2026-12' ? 'bhanu' : 'sourabh', $pm >= '2026-12' ? 'Bhanu Verma · Influencers' : 'Sourabh · Influencers'); ?>
 <?php
 $S = $one("SELECT COALESCE(SUM(amount),0) s, COUNT(*) n, COUNT(DISTINCT code) c FROM inf_order WHERE kind='sale' AND $mw");
 $L = $one("SELECT COUNT(*) n, COALESCE(SUM(value),0) v FROM inf_order WHERE kind='lost' AND $mw");
@@ -210,9 +212,9 @@ $mm2 = array_reverse($q("SELECT month, SUM(amount) s, COUNT(*) n FROM inf_order 
   <div style="margin-bottom:10px"><a class="chip <?= $kf === '' ? '' : 'chip--warn' ?>" href="<?= h(url('infdash', $pk)) ?>">All <?= array_sum($kc) ?></a> <?php foreach ($kn as $kk => $kl): if (!isset($kc[$kk])) { continue; } ?><a class="chip <?= $kf === $kk ? '' : 'chip--warn' ?>" href="<?= h(url('infdash', $pk + ['k' => $kk])) ?>"><?= h($kl) ?> <?= $kc[$kk] ?></a> <?php endforeach; ?></div>
   <form method="get" class="formrow"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="orders"><input type="hidden" name="month" value="<?= h($m) ?>"><input type="hidden" name="k" value="<?= h($kf) ?>">
     <label class="field grow"><span>Search</span><input name="q" value="<?= h($qs) ?>" placeholder="Code, order number or product"></label><button class="btn btn--ghost" type="submit">Search</button></form>
-  <div class="tblwrap"><table class="tbl"><thead><tr><th>Date</th><th>Order</th><th>Code</th><th class="r">Amount</th><th>Status</th><th class="hm">Products</th><th class="r hm">Cost</th><th class="r hm">Realisation</th></tr></thead><tbody>
-  <?php foreach ($ord as $o): $cost = $o['cogs'] + $o['ship']; ?><tr><td><?= h(fmt_date($o['day'])) ?></td><td><?= h($o['oid']) ?></td><td><strong><?= h($dn($o['code'])) ?></strong></td><td class="r"><?= $o['kind'] === 'sale' ? h(inr((float)$o['amount'])) : ($o['value'] > 0 ? '<span class="muted">' . h(inr((float)$o['value'])) . '</span>' : '–') ?></td>
-    <td><span class="chip <?= $o['kind'] === 'sale' ? 'chip--ok' : ($o['kind'] === 'lost' ? 'chip--bad' : 'chip--warn') ?>"><?= h(ucfirst($o['status'])) ?></span></td><td class="hm"><span class="tiny"><?= h(mb_substr($o['products'], 0, 90)) ?></span></td><td class="r hm"><?= $o['cogs'] > 0 ? h(inr((float)$cost)) : '–' ?></td><td class="r hm"><?= $o['cogs'] > 0 && $o['kind'] === 'sale' ? h(inr((float)($o['amount'] - $cost))) : '–' ?></td></tr><?php endforeach; ?></tbody></table></div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>Date</th><th>Order</th><th>Code</th><th class="r">Amount rec.</th><th>Status</th><th class="r hm">Transit</th><th class="hm">Products</th><th class="r hm">Qty</th><th class="r hm">COGS</th><th class="r hm">Shipping</th><th class="r hm">Total</th><th class="r hm">Realisation</th></tr></thead><tbody>
+  <?php foreach ($ord as $o): $cost = (float)($o['tot'] > 0 ? $o['tot'] : $o['cogs'] + $o['ship']); $real = (float)($o['realv'] > 0 ? $o['realv'] : ($o['cogs'] > 0 && $o['kind'] === 'sale' ? $o['amount'] - $cost : 0)); ?><tr><td><?= h(fmt_date($o['day'])) ?></td><td><?= h($o['oid']) ?></td><td><strong><?= h($dn($o['code'])) ?></strong></td><td class="r"><?= $o['kind'] === 'sale' ? h(inr((float)$o['amount'])) : ($o['amount'] > 0 ? h(inr((float)$o['amount'])) : '–') ?></td>
+    <td><span class="chip <?= $o['kind'] === 'sale' ? 'chip--ok' : ($o['kind'] === 'lost' ? 'chip--bad' : 'chip--warn') ?>"><?= h(ucfirst($o['status'])) ?></span></td><td class="r hm"><?= $o['kind'] !== 'sale' && $o['value'] > 0 ? h(inr((float)$o['value'])) : '–' ?></td><td class="hm"><span class="tiny"><?= h(mb_substr($o['products'], 0, 90)) ?></span></td><td class="r hm"><?= $o['qty'] > 0 ? h((string)(float)$o['qty']) : '–' ?></td><td class="r hm"><?= $o['cogs'] > 0 ? h(inr((float)$o['cogs'])) : '–' ?></td><td class="r hm"><?= $o['ship'] > 0 ? h(inr((float)$o['ship'])) : '–' ?></td><td class="r hm"><?= $cost > 0 ? h(inr($cost)) : '–' ?></td><td class="r hm"><?= $real != 0 ? h(inr($real)) : '–' ?></td></tr><?php endforeach; ?></tbody></table></div>
   <?php if (count($ord) >= 400): ?><p class="muted tiny">Showing the latest 400. Use search to narrow down.</p><?php endif; ?></section>
 <?php endif; ?>
 <?php layout_foot();
