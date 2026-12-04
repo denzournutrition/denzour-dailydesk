@@ -57,7 +57,7 @@ layout_head('Google Sheets');
     <tbody>
     <?php foreach ($links as $l): ?>
       <tr class="<?= $l['enabled'] ? '' : 'is-dim' ?>">
-        <td><strong><?= h($l['label'] !== '' ? $l['label'] : 'Google Sheet') ?></strong><?= $l['who'] ? '<br><span class="muted tiny">' . h($l['who']) . '</span>' : '' ?></td>
+        <td><strong><?= h($l['label'] !== '' ? $l['label'] : 'Google Sheet') ?></strong> <?= preg_match('/^[A-Za-z0-9_-]{20,}$/', (string)$l['sheet_id']) ? '<a class="tiny" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/' . h($l['sheet_id']) . '/edit">Open sheet</a>' : '' ?><?= $l['who'] ? '<br><span class="muted tiny">' . h($l['who']) . '</span>' : '' ?></td>
         <td class="tiny"><?= h(['ecom' => 'E-commerce', 'targets' => 'Targets', 'offline' => 'Offline', 'b2b' => 'B2B', 'inf' => 'Influencers', 'calltrack' => 'Calling', 'perf' => 'Performance', 'kbconf' => 'Khushboo orders', 'kbdet' => 'Khushboo details'][$l['kind']] ?? 'Sales') ?></td>
         <td class="tiny"><?= (int)$l['every_min'] ?> min</td>
         <td class="tiny"><?= $l['last_run'] !== '' ? h(date('d M, g:i a', strtotime($l['last_run']))) : 'Not yet' ?></td>
