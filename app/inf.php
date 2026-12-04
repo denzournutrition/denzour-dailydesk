@@ -243,23 +243,43 @@ function inf_import(string $path): string
 }
 
 
-/** From December 2026 Bhanu Verma's line on the main sale sheet is Inside Sales + Influencer together (target 10 L). Influencer sales come from the influencer workbook; Inside Sales is the rest of his line. */
+/** From December 2026 Bhanu Verma's line on the main sale sheet is Inside Sales + Influencer together. This shows both parts day by day against that line, so a wrong date or amount is easy to spot. */
 function bhanu_combined_card(string $month): void
 {
     if ($month < '2026-12' || !preg_match('/^\d{4}-\d{2}$/', $month)) { return; }
     $d = track_load($month); $e = null;
     foreach ($d['ents'] as $x) { if (str_starts_with(track_key(track_alias($x['name'])), 'bhanu') || str_starts_with(track_key($x['name']), 'bhanu')) { $e = $x; break; } }
-    $st = db()->prepare("SELECT COALESCE(SUM(amount),0) s, COUNT(*) n FROM inf_order WHERE kind = 'sale' AND month = ?"); $st->execute([$month]); $r = $st->fetch();
-    $all = (float)($e['achieved'] ?? 0); $inf = min((float)$r['s'], $all); $inside = max(0.0, $all - $inf); $target = (float)($e['monthly'] ?? 0);
+    $pdo = db();
+    $uid = (int)$pdo->query("SELECT id FROM users WHERE LOWER(name) LIKE 'bhanu%' ORDER BY id LIMIT 1")->fetchColumn();
+    $from = $month . '-01'; $to = date('Y-m-t', strtotime($from));
+    $ins = []; $inO = [];
+    $st = $pdo->prepare('SELECT order_date d, SUM(amount) s, COUNT(*) n FROM sales_orders WHERE user_id = ? AND order_date BETWEEN ? AND ? GROUP BY order_date'); $st->execute([$uid, $from, $to]);
+    foreach ($st as $r) { $ins[$r['d']] = (float)$r['s']; $inO[$r['d']] = (int)$r['n']; }
+    $inf = []; $infN = [];
+    $st = $pdo->prepare("SELECT day, SUM(amount) s, COUNT(*) n FROM inf_order WHERE kind IN ('sale','pending') AND day BETWEEN ? AND ? GROUP BY day"); $st->execute([$from, $to]);
+    foreach ($st as $r) { $inf[$r['day']] = (float)$r['s']; $infN[$r['day']] = (int)$r['n']; }
+    $sumI = array_sum($ins); $sumF = array_sum($inf); $together = $sumI + $sumF;
+    $line = (float)($e['achieved'] ?? 0); $target = (float)($e['monthly'] ?? 0);
+    $asof = (int)($d['asof'] ?? 0);
     ?>
 <section class="card" style="margin-bottom:14px">
   <div class="card__h"><h2>Bhanu Verma · Inside Sales + Influencer</h2><span class="muted tiny"><?= h(date('F Y', strtotime($month . '-01'))) ?></span></div>
   <div class="kpis kpis--4">
-    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Inside Sales</span></div><strong class="kpi__v"><?= h(inr_short($inside)) ?></strong><span class="kpi__s">rest of his main-sheet line</span></div>
-    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Influencer</span></div><strong class="kpi__v"><?= h(inr_short($inf)) ?></strong><span class="kpi__s"><?= (int)$r['n'] ?> code orders</span></div>
-    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Together</span></div><strong class="kpi__v"><?= h(inr_short($all)) ?></strong><span class="kpi__s">his line on the main sale sheet</span></div>
-    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Target</span></div><strong class="kpi__v"><?= $target > 0 ? h(inr_short($target)) : '–' ?></strong><span class="kpi__s"><?= $target > 0 ? round($all / $target * 100) . '% reached' : 'not set' ?></span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Inside Sales</span></div><strong class="kpi__v"><?= h(inr_short($sumI)) ?></strong><span class="kpi__s"><?= array_sum($inO) ?> orders on his sheet</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Influencer</span></div><strong class="kpi__v"><?= h(inr_short($sumF)) ?></strong><span class="kpi__s"><?= array_sum($infN) ?> code orders</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Together</span></div><strong class="kpi__v"><?= h(inr_short($together)) ?></strong><span class="kpi__s">main sale sheet says <?= h(inr_short($line)) ?></span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Target</span></div><strong class="kpi__v"><?= $target > 0 ? h(inr_short($target)) : '–' ?></strong><span class="kpi__s"><?= $target > 0 ? round($line / $target * 100) . '% reached' : 'not set' ?></span></div>
   </div>
+  <div class="tblwrap" style="margin-top:12px"><table class="tbl tbl--tight">
+    <thead><tr><th>Date</th><th class="r">Inside Sales</th><th class="r">Influencer</th><th class="r">Together</th><th class="r">Main sale sheet</th><th class="r">Difference</th></tr></thead><tbody>
+    <?php for ($i = 1; $i <= (int)date('t', strtotime($from)); $i++):
+        $dt = sprintf('%s-%02d', $month, $i); $a = $ins[$dt] ?? 0.0; $b = $inf[$dt] ?? 0.0; $m = $e['days'][$i]['a'] ?? null;
+        if ($m === null && $a == 0 && $b == 0 && $i > $asof) { continue; }
+        $t = $a + $b; $df = $m === null ? null : $m - $t; ?>
+      <tr><td><?= h(date('D, j M', strtotime($dt))) ?></td><td class="r num"><?= h(inr($a)) ?> <span class="muted tiny">· <?= (int)($inO[$dt] ?? 0) ?></span></td><td class="r num"><?= h(inr($b)) ?> <span class="muted tiny">· <?= (int)($infN[$dt] ?? 0) ?></span></td><td class="r num"><strong><?= h(inr($t)) ?></strong></td><td class="r num"><?= $m === null ? '–' : h(inr((float)$m)) ?></td>
+        <td class="r num <?= $df === null || abs($df) < 50 ? '' : 'bad' ?>"><?= $df === null ? '' : (abs($df) < 50 ? '<span class="chip chip--ok">Matches</span>' : ($df > 0 ? '+' : '−') . h(inr(abs($df)))) ?></td></tr>
+    <?php endfor; ?></tbody></table></div>
+  <p class="muted tiny" style="margin:8px 0 0">Inside Sales comes from Bhanu's order sheet, Influencer from the influencer sheet (amount received, partly paid orders included). A difference means the main sale sheet and the order sheets disagree for that date.</p>
 </section>
 <?php
 }

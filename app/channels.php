@@ -354,13 +354,16 @@ function period_pick(): array
 {
     $today = today();
     $k = (string)($_GET['range'] ?? 'month');
-    if (!in_array($k, ['today', 'yesterday', '7d', '30d', 'month'], true)) { $k = 'month'; }
+    if (!in_array($k, ['today', 'yesterday', '7d', '30d', 'month', 'custom'], true)) { $k = 'month'; }
     $month = s_month($_GET['month'] ?? null);
+    $cf = valid_date($_GET['from'] ?? '') ? (string)$_GET['from'] : add_days($today, -6); $ct = valid_date($_GET['to'] ?? '') ? (string)$_GET['to'] : $today;
+    if ($ct < $cf) { [$cf, $ct] = [$ct, $cf]; }
     switch ($k) {
         case 'today':     $f = $t = $today; $label = 'Today'; break;
         case 'yesterday': $f = $t = add_days($today, -1); $label = 'Yesterday'; break;
         case '7d':        $f = add_days($today, -6); $t = $today; $label = 'Last 7 days'; break;
         case '30d':       $f = add_days($today, -29); $t = $today; $label = 'Last 30 days'; break;
+        case 'custom':    $f = $cf; $t = $ct; $label = $f === $t ? date('j M Y', strtotime($f)) : date('j M', strtotime($f)) . ' to ' . date('j M Y', strtotime($t)); break;
         default:
             [$f, $t] = s_month_range($month); $label = date('F Y', strtotime($month . '-01'));
     }
@@ -381,10 +384,14 @@ function period_bar(string $page, array $P, array $keep = []): string
     $o = '<form method="get" class="filters" style="margin:0"><input type="hidden" name="p" value="' . h($page) . '">';
     foreach ($keep as $k => $v) { $o .= '<input type="hidden" name="' . h($k) . '" value="' . h((string)$v) . '">'; }
     $o .= '<div class="seg" role="group" aria-label="Period">';
-    foreach (['today' => 'Today', 'yesterday' => 'Yesterday', '7d' => '7 days', '30d' => '30 days', 'month' => 'Month'] as $k => $l) {
+    foreach (['today' => 'Today', 'yesterday' => 'Yesterday', '7d' => '7 days', '30d' => '30 days', 'month' => 'Month', 'custom' => 'Dates'] as $k => $l) {
         $o .= '<label><input type="radio" name="range" value="' . $k . '"' . ($P['key'] === $k ? ' checked' : '') . ' data-autosubmit><span>' . $l . '</span></label>';
     }
     $o .= '</div>';
+    if ($P['key'] === 'custom') {
+        $o .= '<label class="field"><span>From</span><input type="date" name="from" value="' . h($P['from']) . '" max="' . h(today()) . '" data-autosubmit></label>'
+            . '<label class="field"><span>To</span><input type="date" name="to" value="' . h($P['to']) . '" max="' . h(today()) . '" data-autosubmit></label>';
+    }
     if ($P['key'] === 'month') {
         $o .= '<label class="field"><span class="sr">Month</span><select name="month" data-autosubmit>';
         $opts = []; for ($i = 0; $i < 12; $i++) { $opts[] = date('Y-m', strtotime(substr(today(), 0, 7) . '-01 -' . $i . ' month')); }
