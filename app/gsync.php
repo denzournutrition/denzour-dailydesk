@@ -108,8 +108,8 @@ function gsync_run(int $id): string
             $tabs = sales_annotate(sales_parse_file($tmp, $name), $uid, $from);
             $chosen = [];
             foreach ($tabs as $i => $t) { if (!empty($t['ok']) || (!empty($t['orders']) || !empty($t['calls']))) { $chosen[] = (string)$i; } }
-            $r = sales_commit($uid, $name . ' (live)', $from, $tabs, $chosen);
-            $msg = 'Added ' . $r['orders'] . ' new orders and ' . $r['calls'] . ' new calls (' . ($r['orders_dup'] + $r['calls_dup']) . ' already saved).';
+            $r = sales_commit($uid, $name . ' (live)', $from, $tabs, $chosen, true);
+            $msg = 'Added ' . $r['orders'] . ' new orders, updated ' . $r['updated'] . ', removed ' . $r['removed'] . ' no longer in the sheet, and ' . $r['calls'] . ' new calls (' . ($r['orders_dup'] + $r['calls_dup']) . ' already saved).';
         } else {
             $tabs = ecom_parse_file($tmp, $name);
             $chosen = [];

@@ -397,11 +397,12 @@ function sales_annotate(array $tabs, int $uid, string $from): array
     return $tabs;
 }
 
-function sales_commit(int $uid, string $filename, string $from, array $tabs, array $chosen): array
+function sales_commit(int $uid, string $filename, string $from, array $tabs, array $chosen, bool $mirror = false): array
 {
     $pdo = db();
     $pdo->beginTransaction();
-    $on = $od = $cn = $cd = 0;
+    $on = $od = $cn = $cd = $ou = $ox = 0;
+    $sheetKeys = [];
     $pdo->prepare('INSERT INTO sales_uploads (user_id, filename, uploaded_at, from_date) VALUES (?,?,?,?)')
         ->execute([$uid, mb_substr($filename, 0, 120), date('Y-m-d H:i:s'), $from]);
     $up = (int)$pdo->lastInsertId();
@@ -410,6 +411,21 @@ function sales_commit(int $uid, string $filename, string $from, array $tabs, arr
     foreach ($tabs as $i => $t) {
         if (!in_array((string)$i, $chosen, true)) { continue; }
         foreach ($t['orders'] as $o) {
+            if ($mirror) {
+                $sheetKeys[$o['key']] = true;
+                $ex = $pdo->prepare('SELECT amount, order_date, code, payment, dispatch, rto, products, phone, customer, source, order_id FROM sales_orders WHERE order_key = ? AND user_id = ?');
+                $ex->execute([$o['key'], $uid]);
+                $cur = $ex->fetch();
+                if ($cur) {
+                    if (abs((float)$cur['amount'] - (float)$o['amount']) > 0.001 || $cur['order_date'] !== $o['date'] || $cur['code'] !== $o['code'] || $cur['payment'] !== $o['payment']
+                        || $cur['dispatch'] !== $o['dispatch'] || $cur['rto'] !== $o['rto'] || $cur['products'] !== $o['products'] || $cur['phone'] !== $o['phone'] || $cur['customer'] !== $o['customer'] || $cur['source'] !== $o['source'] || $cur['order_id'] !== $o['oid']) {
+                        $pdo->prepare('UPDATE sales_orders SET order_id=?, order_date=?, phone=?, customer=?, source=?, products=?, amount=?, code=?, payment=?, dispatch=?, rto=? WHERE order_key = ? AND user_id = ?')
+                            ->execute([$o['oid'], $o['date'], $o['phone'], $o['customer'], $o['source'], $o['products'], $o['amount'], $o['code'], $o['payment'], $o['dispatch'], $o['rto'], $o['key'], $uid]);
+                        $ou++;
+                    } else { $od++; }
+                    continue;
+                }
+            }
             $io->execute([$uid, $up, $o['key'], $o['oid'], $o['date'], $o['phone'], $o['customer'], $o['source'], $o['products'], $o['amount'], $o['code'], $o['payment'], $o['dispatch'], $o['rto']]);
             $io->rowCount() ? $on++ : $od++;
         }
@@ -418,9 +434,16 @@ function sales_commit(int $uid, string $filename, string $from, array $tabs, arr
             $ic->rowCount() ? $cn++ : $cd++;
         }
     }
+    if ($mirror && $sheetKeys) {
+        // The sheet is the source of truth for this person: drop saved orders (inside the window) that are no longer in it.
+        $st = $pdo->prepare('SELECT id, order_key FROM sales_orders WHERE user_id = ? AND order_date >= ?');
+        $st->execute([$uid, $from]);
+        $del = $pdo->prepare('DELETE FROM sales_orders WHERE id = ?');
+        foreach ($st->fetchAll() as $r) { if (!isset($sheetKeys[$r['order_key']])) { $del->execute([$r['id']]); $ox++; } }
+    }
     $pdo->prepare('UPDATE sales_uploads SET orders_new=?, orders_dup=?, calls_new=?, calls_dup=? WHERE id=?')->execute([$on, $od, $cn, $cd, $up]);
     $pdo->commit();
-    return ['orders' => $on, 'orders_dup' => $od, 'calls' => $cn, 'calls_dup' => $cd];
+    return ['orders' => $on, 'orders_dup' => $od, 'calls' => $cn, 'calls_dup' => $cd, 'updated' => $ou, 'removed' => $ox];
 }
 
 /* ---------- targets and metrics ---------- */
