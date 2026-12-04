@@ -243,21 +243,21 @@ function inf_import(string $path): string
 }
 
 
-/** From December 2026 Bhanu Verma sells Inside Sales and Influencer: this adds the two. Inside Sales comes from his line on the main sheet, influencer sales from the influencer workbook. */
+/** From December 2026 Bhanu Verma's line on the main sale sheet is Inside Sales + Influencer together (target 10 L). Influencer sales come from the influencer workbook; Inside Sales is the rest of his line. */
 function bhanu_combined_card(string $month): void
 {
     if ($month < '2026-12' || !preg_match('/^\d{4}-\d{2}$/', $month)) { return; }
     $d = track_load($month); $e = null;
     foreach ($d['ents'] as $x) { if (str_starts_with(track_key(track_alias($x['name'])), 'bhanu') || str_starts_with(track_key($x['name']), 'bhanu')) { $e = $x; break; } }
     $st = db()->prepare("SELECT COALESCE(SUM(amount),0) s, COUNT(*) n FROM inf_order WHERE kind = 'sale' AND month = ?"); $st->execute([$month]); $r = $st->fetch();
-    $inside = (float)($e['achieved'] ?? 0); $inf = (float)$r['s']; $target = (float)($e['monthly'] ?? 0); $all = $inside + $inf;
+    $all = (float)($e['achieved'] ?? 0); $inf = min((float)$r['s'], $all); $inside = max(0.0, $all - $inf); $target = (float)($e['monthly'] ?? 0);
     ?>
 <section class="card" style="margin-bottom:14px">
   <div class="card__h"><h2>Bhanu Verma · Inside Sales + Influencer</h2><span class="muted tiny"><?= h(date('F Y', strtotime($month . '-01'))) ?></span></div>
   <div class="kpis kpis--4">
-    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Inside Sales</span></div><strong class="kpi__v"><?= h(inr_short($inside)) ?></strong><span class="kpi__s">from the main sheet</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Inside Sales</span></div><strong class="kpi__v"><?= h(inr_short($inside)) ?></strong><span class="kpi__s">rest of his main-sheet line</span></div>
     <div class="kpi"><div class="kpi__top"><span class="kpi__l">Influencer</span></div><strong class="kpi__v"><?= h(inr_short($inf)) ?></strong><span class="kpi__s"><?= (int)$r['n'] ?> code orders</span></div>
-    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Together</span></div><strong class="kpi__v"><?= h(inr_short($all)) ?></strong><span class="kpi__s">Inside Sales + Influencer</span></div>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l">Together</span></div><strong class="kpi__v"><?= h(inr_short($all)) ?></strong><span class="kpi__s">his line on the main sale sheet</span></div>
     <div class="kpi"><div class="kpi__top"><span class="kpi__l">Target</span></div><strong class="kpi__v"><?= $target > 0 ? h(inr_short($target)) : '–' ?></strong><span class="kpi__s"><?= $target > 0 ? round($all / $target * 100) . '% reached' : 'not set' ?></span></div>
   </div>
 </section>

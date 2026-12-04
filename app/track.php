@@ -44,6 +44,19 @@ function track_migrate(PDO $pdo): void
             $pdo->prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('seed_main_sheet', '1')")->execute();
         }
     } catch (Throwable $e) { /* never block start-up */ }
+    // One-time (Dec 2026): November stays on the old main sheet, December reads from the new "December 2026 Sale Projection" sheet
+    try {
+        if (!$pdo->query("SELECT 1 FROM settings WHERE k = 'seed_main_dec'")->fetchColumn()) {
+            $dec = '1F4zELDEM1CJ1Aq13ai9AqeJf9ZoHtTmncodb_V_HcmI';
+            $pdo->exec("UPDATE gsync_links SET month = '2026-11', label = 'Main sale sheet (Nov 2026)' WHERE kind = 'targets' AND month = '' AND sheet_id <> '$dec'");
+            $has = $pdo->prepare('SELECT 1 FROM gsync_links WHERE sheet_id = ?'); $has->execute([$dec]);
+            if (!$has->fetchColumn()) {
+                $pdo->prepare("INSERT INTO gsync_links (label, kind, user_id, sheet_id, url, every_min, created_at, month) VALUES (?,?,?,?,?,?,?,?)")
+                    ->execute(['Main sale sheet (Dec 2026)', 'targets', 0, $dec, 'https://docs.google.com/spreadsheets/d/' . $dec . '/edit', 5, date('Y-m-d H:i:s'), '2026-12']);
+            }
+            $pdo->exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('seed_main_dec', '1')");
+        }
+    } catch (Throwable $e) { /* never block start-up */ }
 }
 
 /** Display name for a sheet name (set once for Bhanu: "Bhanu credit offline"); the sheet itself is not changed. */
@@ -622,5 +635,9 @@ function track_person_panel(string $month, string $needle, string $heading): voi
     <p class="muted tiny" style="margin:6px 0 0">Green bar: target met. Amber: 70% or more. Red: below 70%. Dashed line is the daily target. Figures come from the main sale sheet.</p>
   </section>
 </div>
+<section class="card">
+  <div class="card__h"><h2>Date by date</h2><span class="muted tiny"><?= h(date('F Y', strtotime($month . '-01'))) ?> · every day from the main sale sheet</span></div>
+  <?php track_daily_table($e, $d); ?>
+</section>
 <?php
 }
