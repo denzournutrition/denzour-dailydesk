@@ -443,5 +443,15 @@ function report_reminders(array $u): array
     if (is_working_day($today) && $today >= $first && !isset($have[$today]) && date('H:i') >= $c['remind']) {
         $out[] = ['Reminder: today\'s daily report is not submitted yet.', url('report', ['date' => $today])];
     }
+    try {
+        $cp = ct_person_for($u);
+        if ($cp !== '') {
+            $fs = ct_fill_status()[$cp] ?? null;
+            if ($fs && $fs['missing']) {
+                $dl = implode(', ', array_map(fn($d) => date('j M', strtotime($d)), $fs['missing']));
+                $out[] = ['Your calling sheet has no calls entered for: ' . $dl . '. Please fill the date heading and the call outcomes.', $fs['sheet']];
+            }
+        }
+    } catch (Throwable $e) { /* never block a page */ }
     return $out;
 }

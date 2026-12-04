@@ -201,3 +201,26 @@ function ct_day_stats(string $person, string $day): array
         'noans' => $c['noanswer'] + $c['off'] + $c['wrong'],
     ];
 }
+
+/** Who has filled their calling sheet: last day with real calls, and the working days in the last 7 with none. Today counts as missing only after 11:00. */
+function ct_fill_status(): array
+{
+    $pdo = db(); $today = today(); $out = [];
+    $after = date('H:i') >= '11:00';
+    foreach (CT_SHEETS as [$label, $sid]) {
+        $p = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label));
+        $st = $pdo->prepare("SELECT day, COUNT(*) n FROM ct_call WHERE person = ? AND cat != 'todo' AND day >= ? GROUP BY day");
+        $st->execute([$p, add_days($today, -7)]);
+        $have = []; foreach ($st->fetchAll() as $r) { $have[$r['day']] = (int)$r['n']; }
+        $l = $pdo->prepare("SELECT MAX(day) FROM ct_call WHERE person = ? AND cat != 'todo' AND day <= ?"); $l->execute([$p, $today]);
+        $last = (string)$l->fetchColumn();
+        $missing = [];
+        for ($d = add_days($today, -7); $d <= $today; $d = add_days($d, 1)) {
+            if (!is_working_day($d) || isset($have[$d])) { continue; }
+            if ($d === $today && !$after) { continue; }
+            $missing[] = $d;
+        }
+        $out[$p] = ['person' => $p, 'sheet' => 'https://docs.google.com/spreadsheets/d/' . $sid . '/edit', 'last' => $last, 'today' => (int)($have[$today] ?? 0), 'missing' => $missing, 'ok' => !$missing];
+    }
+    return $out;
+}

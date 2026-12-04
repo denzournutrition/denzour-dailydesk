@@ -73,6 +73,16 @@ $queue = (int)$q("SELECT COUNT(*) n FROM ($cur) c WHERE $pw AND c.cat = 'todo'")
 ?>
 
 <?php if ($tabNow === 'overview'): ?>
+<?php $fill = ct_fill_status(); $notOk = array_filter($fill, fn($f) => !$f['ok']); ?>
+<section class="card"><div class="card__h"><h2>Sheet filled?</h2><span class="muted tiny"><?= count($notOk) ? count($notOk) . ' of ' . count($fill) . ' callers have missing days' : 'Everyone is up to date' ?> · last 7 days, working days only</span></div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th>Today</th><th>Last day with calls</th><th>Days with no calls</th><th></th></tr></thead><tbody>
+  <?php foreach ($fill as $f): ?><tr><td><strong><a href="<?= h(url('calldash', ['t' => 'overview', 'who' => $f['person']])) ?>"><?= h($f['person']) ?></a></strong></td>
+    <td><?= $f['today'] > 0 ? '<span class="chip">' . $f['today'] . ' calls</span>' : '<span class="chip chip--warn">Not filled</span>' ?></td>
+    <td><?= $f['last'] !== '' ? h(fmt_date($f['last'])) : 'Never' ?></td>
+    <td><?= $f['missing'] ? '<span style="color:var(--bad,#c0392b)">' . h(implode(', ', array_map(fn($d) => date('D j M', strtotime($d)), $f['missing']))) . '</span>' : '<span class="muted">None</span>' ?></td>
+    <td class="tiny"><a href="<?= h($f['sheet']) ?>" target="_blank" rel="noopener">Open sheet</a></td></tr><?php endforeach; ?></tbody></table></div>
+  <p class="muted tiny" style="margin-top:8px">Each caller also sees a reminder at the top of their own dashboard until the missing days are filled. Today counts after 11:00 am.</p></section>
+
 <div class="kpis kpis--4">
   <?= $kpi('Calls made', (string)$dialled, $uniq . ' different numbers', 'trend') ?>
   <?= $kpi('Picked up', (string)$answered, $pct($answered, $dialled) . '% of calls', 'check', 'kpi__ic--ok') ?>
