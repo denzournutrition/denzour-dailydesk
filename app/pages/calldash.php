@@ -5,11 +5,16 @@ $pdo = db(); $today = today(); $tomorrow = date('Y-m-d', strtotime($today . ' +1
 $q = fn(string $sql, array $a = []) => (function () use ($pdo, $sql, $a) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); })();
 $people = array_column($q('SELECT person, COUNT(*) n FROM ct_call GROUP BY person ORDER BY person'), 'person');
 $who = (string)($_GET['who'] ?? 'all'); if ($who !== 'all' && !in_array($who, $people, true)) { $who = 'all'; }
+$vd = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v) ? (string)$v : '';
+$df = $vd($_GET['from'] ?? ''); $dt = $vd($_GET['to'] ?? '');
+if ($df !== '' && $dt !== '' && $df > $dt) { [$df, $dt] = [$dt, $df]; }
+$dr = ($df !== '' ? " AND day >= '" . $df . "'" : '') . ($dt !== '' ? " AND day <= '" . $dt . "'" : '');
+$rangeLbl = $df === '' && $dt === '' ? 'All dates' : ($df !== '' ? fmt_date($df) : 'start') . ' to ' . ($dt !== '' ? fmt_date($dt) : 'today');
 $tabs = ['overview' => 'Overview', 'reminders' => 'Reminders', 'leads' => 'Leads', 'calls' => 'All calls', 'queue' => 'Still to call'];
 $tabNow = isset($tabs[$_GET['t'] ?? '']) ? $_GET['t'] : 'overview';
-$keep = ['who' => $who];
+$keep = ['who' => $who] + ($df !== '' ? ['from' => $df] : []) + ($dt !== '' ? ['to' => $dt] : []);
 $pw = $who === 'all' ? '1=1' : 'c.person = ' . $pdo->quote($who);
-$pwp = $who === 'all' ? '1=1' : 'person = ' . $pdo->quote($who);
+$pwp = ($who === 'all' ? '1=1' : 'person = ' . $pdo->quote($who)) . $dr;
 $pct = fn(float $v, float $t) => $t > 0 ? round($v / $t * 100) : 0;
 $kpi = fn(string $l, string $v, string $s = '', string $ic = 'trend', string $cls = '') => '<div class="kpi"><div class="kpi__top"><span class="kpi__l">' . h($l) . '</span><span class="kpi__ic ' . $cls . '">' . icon($ic) . '</span></div><strong class="kpi__v">' . $v . '</strong><span class="kpi__s">' . $s . '</span></div>';
 $cur = ct_cur_sql();
@@ -30,7 +35,7 @@ layout_head('Calling tracker');
 ?>
 <div class="pagehead">
   <div><h1>Calling tracker</h1><p class="muted">Offline team daily calls: Tanya, Bivakar, Shabik, Shajadi and Ankit<?= $latest !== '' ? ' · sheets read ' . h(fmt_date(substr($latest, 0, 10))) . ' ' . h(substr($latest, 11, 5)) : '' ?></p></div>
-  <div class="pagehead__r"><?php foreach (array_merge(['all'], $people) as $pp): ?><a class="btn btn--sm <?= $pp === $who ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $pp])) ?>"><?= $pp === 'all' ? 'Whole team' : h($pp) ?></a> <?php endforeach; ?></div>
+  <div class="pagehead__r"><?php foreach (array_merge(['all'], $people) as $pp): ?><a class="btn btn--sm <?= $pp === $who ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $pp] + array_diff_key($keep, ['who' => 1]))) ?>"><?= $pp === 'all' ? 'Whole team' : h($pp) ?></a> <?php endforeach; ?></div>
 </div>
 <?php if (!$people): ?>
 <section class="card"><p class="muted">No calls read yet. The calling sheets are linked under Admin, Google Sheets ("Calling · Tanya", "Calling · Bivakar", "Calling · Shabik" and so on) and are read every 5 minutes. Press Sync now there to read them immediately. Each sheet must be shared as "Anyone with the link: Viewer".</p>
@@ -45,6 +50,17 @@ $overdue = array_filter($remRows, fn($r) => $r['due'] < $today); $dueToday = arr
 $nRem = count($remRows);
 ?>
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabs as $tk => $tl): ?><a class="btn btn--sm <?= $tk === $tabNow ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tk] + $keep)) ?>"><?= h($tl) ?><?= $tk === 'reminders' ? ' (' . $nRem . ')' : '' ?></a> <?php endforeach; ?></div>
+
+<form method="get" class="formrow" style="margin:0 0 14px;flex-wrap:wrap;align-items:flex-end;gap:8px">
+  <input type="hidden" name="p" value="calldash"><input type="hidden" name="t" value="<?= h($tabNow) ?>"><input type="hidden" name="who" value="<?= h($who) ?>">
+  <span class="muted tiny">Dates:</span>
+  <?php $pre = ['Today' => [$today, $today], 'Yesterday' => [add_days($today, -1), add_days($today, -1)], '7 days' => [add_days($today, -6), $today], '30 days' => [add_days($today, -29), $today]];
+  foreach ($pre as $pl => [$pf, $pt]): ?><a class="btn btn--sm <?= ($df === $pf && $dt === $pt) ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $who, 'from' => $pf, 'to' => $pt])) ?>"><?= h($pl) ?></a><?php endforeach; ?>
+  <a class="btn btn--sm <?= ($df === '' && $dt === '') ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $who])) ?>">All</a>
+  <label class="field"><span>From</span><input type="date" name="from" value="<?= h($df) ?>" max="<?= h($today) ?>" onchange="this.form.submit()"></label>
+  <label class="field"><span>To</span><input type="date" name="to" value="<?= h($dt) ?>" max="<?= h($today) ?>" onchange="this.form.submit()"></label>
+  <span class="muted tiny">Showing: <strong><?= h($rangeLbl) ?></strong></span>
+</form>
 
 <?php
 $C = []; foreach ($q("SELECT cat, COUNT(*) n FROM ct_call WHERE $pwp GROUP BY cat") as $r) { $C[$r['cat']] = (int)$r['n']; }
@@ -69,13 +85,14 @@ $queue = (int)$q("SELECT COUNT(*) n FROM ($cur) c WHERE $pw AND c.cat = 'todo'")
 </div>
 
 <?php
-$from30 = date('Y-m-d', strtotime($today . ' -29 days'));
-$cd = []; foreach ($q("SELECT day, COUNT(*) n, SUM(cat IN ('deal','hot','connected','callback','notint','wrong')) p, SUM(cat = 'deal') o FROM ct_call WHERE $pwp AND cat != 'todo' AND day >= ? AND day <= ? GROUP BY day ORDER BY day", [$from30, $today]) as $r) { $cd[$r['day']] = $r; }
-$cdl = []; $cdn = []; $cdp = []; for ($d = $from30; $d <= $today; $d = add_days($d, 1)) { $cdl[] = date('j M', strtotime($d)); $cdn[] = (int)($cd[$d]['n'] ?? 0); $cdp[] = (int)($cd[$d]['p'] ?? 0); }
+$from30 = $df !== '' ? $df : date('Y-m-d', strtotime($today . ' -29 days')); $to30 = $dt !== '' ? min($dt, $today) : $today;
+if ($from30 < add_days($to30, -90)) { $from30 = add_days($to30, -90); }
+$cd = []; foreach ($q("SELECT day, COUNT(*) n, SUM(cat IN ('deal','hot','connected','callback','notint','wrong')) p, SUM(cat = 'deal') o FROM ct_call WHERE $pwp AND cat != 'todo' AND day >= ? AND day <= ? GROUP BY day ORDER BY day", [$from30, $to30]) as $r) { $cd[$r['day']] = $r; }
+$cdl = []; $cdn = []; $cdp = []; for ($d = $from30; $d <= $to30; $d = add_days($d, 1)) { $cdl[] = date('j M', strtotime($d)); $cdn[] = (int)($cd[$d]['n'] ?? 0); $cdp[] = (int)($cd[$d]['p'] ?? 0); }
 $oc = []; foreach ($C as $k => $n) { if ($k !== 'todo' && $n > 0) { $oc[] = [$CAT[$k] ?? $k, $n, ['deal' => CH_PAL[0], 'hot' => CH_PAL[4], 'connected' => CH_PAL[2], 'callback' => CH_PAL[1], 'noanswer' => '#B9A27A', 'off' => '#9AA5A0', 'notint' => CH_PAL[5], 'wrong' => '#7A6F66'][$k] ?? CH_PAL[7]]; } }
 ?>
 <div class="chgrid chgrid--2">
-  <section class="card"><div class="card__h"><h2>Calls by day</h2><span class="muted tiny">last 30 days · bars are calls, line is picked up</span></div>
+  <section class="card"><div class="card__h"><h2>Calls by day</h2><span class="muted tiny"><?= $df !== '' || $dt !== '' ? h($rangeLbl) : 'last 30 days' ?> · bars are calls, line is picked up</span></div>
     <?= ch_combo($cdl, [['name' => 'Calls made', 'values' => $cdn, 'color' => CH_PAL[0]]], [['name' => 'Picked up', 'values' => $cdp, 'color' => CH_PAL[1]]], ['fmt' => fn($v) => number_format((float)$v), 'label' => 'Calls by day']) ?></section>
   <section class="card"><div class="card__h"><h2>How the calls ended</h2></div><?= ch_donut($oc, (string)$dialled, 'calls') ?></section>
 </div>
@@ -89,7 +106,7 @@ $oc = []; foreach ($C as $k => $n) { if ($k !== 'todo' && $n > 0) { $oc[] = [$CA
 <section class="card"><div class="card__h"><h2>Team</h2><span class="muted tiny">every call in the sheets</span></div>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th class="r">Calls</th><th class="r">Picked up</th><th class="r">Pick-up %</th><th class="r">Interested</th><th class="r">Orders</th><th class="r">No answer</th><th class="r">Call back</th><th class="r">Still to call</th><th class="r">Reminders</th></tr></thead><tbody>
   <?php foreach ($people as $pp):
-    $pc = []; foreach ($q('SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? GROUP BY cat', [$pp]) as $r) { $pc[$r['cat']] = (int)$r['n']; }
+    $pc = []; foreach ($q('SELECT cat, COUNT(*) n FROM ct_call WHERE person = ?' . $dr . ' GROUP BY cat', [$pp]) as $r) { $pc[$r['cat']] = (int)$r['n']; }
     $pd = array_sum($pc) - ($pc['todo'] ?? 0);
     $pa = ($pc['deal'] ?? 0) + ($pc['hot'] ?? 0) + ($pc['connected'] ?? 0) + ($pc['callback'] ?? 0) + ($pc['notint'] ?? 0) + ($pc['wrong'] ?? 0);
     $pr = count(array_filter($remRows, fn($r) => $r['person'] === $pp)); $pq = count(array_filter($CUR, fn($r) => $r['person'] === $pp && $r['cat'] === 'todo'));
@@ -98,13 +115,13 @@ $oc = []; foreach ($C as $k => $n) { if ($k !== 'todo' && $n > 0) { $oc[] = [$CA
   <?php endforeach; ?></tbody></table></div></section>
 <?php endif; ?>
 
-<section class="card"><div class="card__h"><h2>Day by day</h2></div>
+<section class="card"><div class="card__h"><h2>Day by day</h2><span class="muted tiny"><?= h($rangeLbl) ?> · every day, every caller</span></div>
   <div class="tblwrap"><table class="tbl"><thead><tr><?php if ($who === 'all'): ?><th>Caller</th><?php endif; ?><th>Day</th><th class="r">Calls</th><th class="r">Picked up</th><th class="r">Pick-up %</th><th class="r">Interested</th><th class="r">Orders</th><th class="r">No answer</th><th class="r">Switched off</th><th class="r">Call back</th></tr></thead><tbody>
-  <?php foreach ($q("SELECT person, day,
+  <?php $dayRows = $q("SELECT person, day,
         SUM(cat != 'todo') calls, SUM(cat IN ('deal','hot','connected','callback','notint','wrong')) ans, SUM(cat IN ('hot','connected')) hot, SUM(cat = 'deal') deal,
-        SUM(cat = 'noanswer') na, SUM(cat = 'off') off, SUM(cat = 'callback') cb FROM ct_call WHERE $pwp GROUP BY person, day HAVING calls > 0 ORDER BY day DESC, person") as $r): ?>
+        SUM(cat = 'noanswer') na, SUM(cat = 'off') off, SUM(cat = 'callback') cb FROM ct_call WHERE $pwp GROUP BY person, day HAVING calls > 0 ORDER BY day DESC, person"); $T = ['calls'=>0,'ans'=>0,'hot'=>0,'deal'=>0,'na'=>0,'off'=>0,'cb'=>0]; foreach ($dayRows as $r): foreach ($T as $tk2 => $_) { $T[$tk2] += (int)$r[$tk2]; } ?>
     <tr><?php if ($who === 'all'): ?><td><?= h($r['person']) ?></td><?php endif; ?><td><strong><?= h(fmt_date($r['day'])) ?></strong></td><td class="r"><?= (int)$r['calls'] ?></td><td class="r"><?= (int)$r['ans'] ?></td><td class="r"><?= $pct((float)$r['ans'], (float)$r['calls']) ?>%</td><td class="r"><?= (int)$r['hot'] ?></td><td class="r"><?= (int)$r['deal'] ?></td><td class="r"><?= (int)$r['na'] ?></td><td class="r"><?= (int)$r['off'] ?></td><td class="r"><?= (int)$r['cb'] ?></td></tr>
-  <?php endforeach; ?></tbody></table></div></section>
+  <?php endforeach; if ($dayRows): ?><tr style="font-weight:700;border-top:2px solid var(--line,#ddd)"><?php if ($who === 'all'): ?><td>Total</td><?php endif; ?><td><?= count(array_unique(array_column($dayRows, 'day'))) ?> days</td><td class="r"><?= $T['calls'] ?></td><td class="r"><?= $T['ans'] ?></td><td class="r"><?= $pct((float)$T['ans'], (float)$T['calls']) ?>%</td><td class="r"><?= $T['hot'] ?></td><td class="r"><?= $T['deal'] ?></td><td class="r"><?= $T['na'] ?></td><td class="r"><?= $T['off'] ?></td><td class="r"><?= $T['cb'] ?></td></tr><?php else: ?><tr><td colspan="10" class="muted">No calls in these dates.</td></tr><?php endif; ?></tbody></table></div></section>
 
 <section class="card"><div class="card__h"><h2>Call outcomes</h2></div>
   <?php $mx = max(1, max(array_merge([1], array_values(array_diff_key($C, ['todo' => 1]))))); ?>
@@ -157,7 +174,7 @@ $rows = $q($sql); $pk = $keep + ['t' => 'calls'];
 ?>
 <section class="card"><div class="card__h"><h2>All calls · <?= count($rows) ?></h2></div>
   <div style="margin-bottom:10px"><a class="chip <?= $cf === '' ? '' : 'chip--warn' ?>" href="<?= h(url('calldash', $pk)) ?>">All <?= $dialled ?></a> <?php foreach ($CAT as $ck => $cl): if ($ck === 'todo' || empty($C[$ck])) { continue; } ?><a class="chip <?= $cf === $ck ? '' : 'chip--warn' ?>" href="<?= h(url('calldash', $pk + ['c' => $ck])) ?>"><?= h($cl) ?> <?= $C[$ck] ?></a> <?php endforeach; ?></div>
-  <form method="get" class="formrow"><input type="hidden" name="p" value="calldash"><input type="hidden" name="t" value="calls"><input type="hidden" name="who" value="<?= h($who) ?>"><input type="hidden" name="c" value="<?= h($cf) ?>"><input type="search" name="q" value="<?= h($sq) ?>" placeholder="Search name, phone or remark"> <button class="btn btn--sm">Search</button></form>
+  <form method="get" class="formrow"><input type="hidden" name="p" value="calldash"><input type="hidden" name="t" value="calls"><input type="hidden" name="who" value="<?= h($who) ?>"><input type="hidden" name="from" value="<?= h($df) ?>"><input type="hidden" name="to" value="<?= h($dt) ?>"><input type="hidden" name="c" value="<?= h($cf) ?>"><input type="search" name="q" value="<?= h($sq) ?>" placeholder="Search name, phone or remark"> <button class="btn btn--sm">Search</button></form>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><?php if ($who === 'all'): ?><th>Caller</th><?php endif; ?><th>Who</th><th>Phone</th><th>Status</th><th>Note</th></tr></thead><tbody>
   <?php foreach ($rows as $r): ?><tr><td><?= h(fmt_date($r['day'])) ?></td><?php if ($who === 'all'): ?><td><?= h($r['person']) ?></td><?php endif; ?><td><strong><?= h($r['name']) ?></strong><?= $r['city'] !== '' ? '<br><span class="muted tiny">' . h($r['city']) . '</span>' : '' ?></td><td><?= $tel($r['phone']) ?></td><td><?= $chip($r['cat']) ?></td><td class="tiny"><?= h(mb_substr($r['remark'], 0, 200)) ?></td></tr><?php endforeach; ?></tbody></table></div></section>
 <?php endif;
