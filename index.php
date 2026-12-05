@@ -38,6 +38,7 @@ $routes = [
     'perfdash' => ['file' => 'perfdash', 'roles' => null, 'auth' => true],
     'kbdash'   => ['file' => 'kbdash',   'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'calldash' => ['file' => 'calldash', 'roles' => null, 'cap' => 'dashboard', 'auth' => true],
+    'videodash' => ['file' => 'videodash', 'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'infdash' => ['file' => 'infdash', 'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'offlinedash' => ['file' => 'offlinedash', 'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'channels'  => ['file' => 'channels',  'roles' => ['employee', 'admin'],      'auth' => true],

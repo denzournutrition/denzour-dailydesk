@@ -15,6 +15,7 @@ require __DIR__ . '/conn.php';
 require __DIR__ . '/profile.php';
 require __DIR__ . '/channels.php';
 require __DIR__ . '/b2b.php';
+require __DIR__ . '/creative.php';
 require __DIR__ . '/inf.php';
 require __DIR__ . '/calltrack.php';
 require __DIR__ . '/khushboo.php';
@@ -162,6 +163,7 @@ function migrate(PDO $pdo): void
     profile_migrate($pdo);
     channels_migrate($pdo);
     b2b_migrate($pdo);
+    cr_migrate($pdo);
     inf_migrate($pdo);
     ct_migrate($pdo);
     kb_migrate($pdo);
@@ -432,6 +434,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $boards[] = ['ecomdash', 'E-commerce', 'bag'];
             $boards[] = ['offlinedash', 'Offline', 'users'];
             $boards[] = ['calldash', 'Calling tracker', 'users'];
+            $boards[] = ['videodash', 'Video editor', 'trend'];
             $boards[] = ['kbdash', 'Order desk', 'bag'];
             $boards[] = ['infdash', 'Influencers', 'users'];
             $boards[] = ['perfdash', 'Performance', 'trend'];
