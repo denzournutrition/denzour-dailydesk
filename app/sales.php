@@ -475,10 +475,17 @@ function sales_targets(string $month): array
 }
 
 /** Month totals for the team and for each person. */
+/** A month (2026-12) or a date range (2026-12-01..2026-12-05) as [from, to]. */
+function s_range(string $k): array
+{
+    if (str_contains($k, '..')) { [$a, $b] = explode('..', $k, 2); return [$a, $b]; }
+    return s_month_range($k);
+}
+
 function sales_stats(string $month): array
 {
     $pdo = db();
-    [$s, $e] = s_month_range($month);
+    [$s, $e] = s_range($month);
     $q = function (string $sql, array $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); };
     $per = [];
     $row = function (int $id) use (&$per) {
@@ -555,7 +562,7 @@ function sales_pace(string $month, float $target, float $achieved): array
 /** Cumulative sales line vs straight target line. */
 function sales_chart(string $month, array $daily, float $target): string
 {
-    [$s, $e] = s_month_range($month);
+    [$s, $e] = s_range($month);
     $last = min($e, max($s, today()));
     $days = []; for ($d = $s; $d <= $e; $d = add_days($d, 1)) { $days[] = $d; }
     $n = count($days);

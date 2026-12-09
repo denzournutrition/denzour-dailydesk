@@ -6,18 +6,23 @@ if (!can_view_dashboard($u) && !conn_can($u, 'ads')) { http_response_code(403); 
 $pdo = db(); $today = today();
 $q = fn(string $sql, array $a = []) => (function () use ($pdo, $sql, $a) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); })();
 $months = array_column($q('SELECT ym FROM perf_daily GROUP BY ym ORDER BY ym DESC'), 'ym');
-$ym = isset($_GET['month']) && in_array($_GET['month'], $months, true) ? $_GET['month'] : ($months[0] ?? substr($today, 0, 7));
+$PR = period_pick();
+if ($PR['isMonth']) { $ym = in_array($PR['month'], $months, true) ? $PR['month'] : ($months[0] ?? substr($today, 0, 7)); }
+else { $ym = substr(min($PR['to'], $today), 0, 7); }
+$dlo = (!$PR['isMonth'] && substr($PR['from'], 0, 7) === $ym) ? (int)substr($PR['from'], 8, 2) : 1;
+$dhi = $PR['isMonth'] ? 31 : (int)substr(min($PR['to'], $today), 8, 2);
+$dayF = ' AND day BETWEEN ' . $dlo . ' AND ' . $dhi;
 $prev = date('Y-m', strtotime($ym . '-01 -1 month'));
 $dim = (int)date('t', strtotime($ym . '-01'));
 $kpi = fn(string $l, string $v, string $s = '', string $ic = 'trend', string $cls = '') => '<div class="kpi"><div class="kpi__top"><span class="kpi__l">' . h($l) . '</span><span class="kpi__ic ' . $cls . '">' . icon($ic) . '</span></div><strong class="kpi__v">' . $v . '</strong><span class="kpi__s">' . $s . '</span></div>';
 $x = fn(float $n, int $d = 2) => number_format($n, $d) . 'x';
 $div = fn(float $a, float $b) => $b > 0 ? $a / $b : 0.0;
-$tot = function (string $m) use ($q): array {
+$tot = function (string $m, string $f = '') use ($q): array {
     $r = $q('SELECT COUNT(*) n, MAX(day) last, SUM(m_spend) ms, SUM(m_sales) mr, SUM(g_spend) gs, SUM(g_sales) gr, SUM(shop) shop, SUM(net) net, SUM(organic) org, SUM(sessions) ses, SUM(carts) car, SUM(checkouts) chk, SUM(orders) ord,
-        SUM(bounce * sessions) bsum, SUM(m_impr) mi, SUM(m_orders) mo, SUM(m_visits) mv, SUM(g_impr) gi, SUM(g_orders) go, SUM(g_visits) gv FROM perf_daily WHERE ym = ?', [$m]);
+        SUM(bounce * sessions) bsum, SUM(m_impr) mi, SUM(m_orders) mo, SUM(m_visits) mv, SUM(g_impr) gi, SUM(g_orders) go, SUM(g_visits) gv FROM perf_daily WHERE ym = ?' . $f, [$m]);
     return array_map('floatval', $r[0] ?? []);
 };
-$M = $tot($ym);
+$M = $tot($ym, $dayF);
 $meta = $q("SELECT label, last_run, last_ok, last_msg FROM gsync_links WHERE kind = 'perf' ORDER BY id");
 layout_head('Performance');
 ?>
@@ -32,12 +37,12 @@ layout_head('Performance');
 <?php
 $lastDt = $ym . '-' . sprintf('%02d', (int)$M['last']); $age = (int)round((strtotime($today) - strtotime($lastDt)) / 86400);
 if ($age > 3): ?><section class="card" style="border-left:4px solid var(--bad,#c0392b)"><p style="margin:0"><strong>The sheet has not been filled since <?= h(fmt_date($lastDt, true)) ?></strong> (<?= $age ?> days ago). The numbers below are as of that day.</p></section><?php endif; ?>
-<div class="filters" style="margin:0 0 12px"><form method="get" class="filters"><input type="hidden" name="p" value="perfdash"><label class="field"><span>Month</span><select name="month" data-autosubmit><?php foreach ($months as $m): ?><option value="<?= h($m) ?>"<?= $m === $ym ? ' selected' : '' ?>><?= h(date('F Y', strtotime($m . '-01'))) ?></option><?php endforeach; ?></select></label></form></div>
+<div style="margin:0 0 12px"><?= period_bar('perfdash', $PR) ?></div>
 <?php
 $spend = $M['ms'] + $M['gs']; $adSales = $M['mr'] + $M['gr'];
 $roas = $div($adSales, $spend); $mer = $div($M['shop'], $spend); $cpa = $div($spend, $M['ord']);
 $n = max(1, (int)$M['n']); $pace = $spend / $n * $dim; $paceSales = $M['shop'] / $n * $dim;
-$P = $tot($prev); $pSame = $q('SELECT SUM(m_spend + g_spend) sp, SUM(shop) sh FROM perf_daily WHERE ym = ? AND day <= ?', [$prev, (int)$M['last']])[0] ?? [];
+$pSame = $q('SELECT SUM(m_spend + g_spend) sp, SUM(shop) sh FROM perf_daily WHERE ym = ? AND day BETWEEN ? AND ?', [$prev, $dlo, (int)$M['last']])[0] ?? [];
 $dSp = !empty($pSame['sp']) ? round(($spend - (float)$pSame['sp']) / (float)$pSame['sp'] * 100) : null;
 $dSh = !empty($pSame['sh']) ? round(($M['shop'] - (float)$pSame['sh']) / (float)$pSame['sh'] * 100) : null;
 $sgn = fn($v) => ($v >= 0 ? '+' : '') . $v . '%';
@@ -49,12 +54,13 @@ $sgn = fn($v) => ($v >= 0 ? '+' : '') . $v . '%';
   <?= $kpi('Shopify sales', inr_short($M['shop']), 'all orders, ads and organic' . ($dSh === null ? '' : ' · ' . $sgn($dSh) . ' vs ' . date('M', strtotime($prev . '-01'))), 'bag') ?>
   <?= $kpi('MER', $x($mer), 'Shopify sales ÷ ad spend', 'trend', $mer >= 3 ? 'kpi__ic--ok' : ($mer < 2 ? 'kpi__ic--warn' : '')) ?>
   <?= $kpi('Cost per order', inr($cpa), (int)$M['ord'] . ' Shopify orders', 'users') ?>
-  <?= $kpi('Spend pace', inr_short($pace), 'month-end estimate at this rate', 'clock') ?>
-  <?= $kpi('Sales pace', inr_short($paceSales), 'month-end Shopify estimate', 'clock') ?>
+  <?php if ($PR['isMonth']): ?><?= $kpi('Spend pace', inr_short($pace), 'month-end estimate at this rate', 'clock') ?>
+  <?= $kpi('Sales pace', inr_short($paceSales), 'month-end Shopify estimate', 'clock') ?><?php else: ?><?= $kpi('Spend per day', inr_short($spend / $n), $n . ' days with data', 'clock') ?>
+  <?= $kpi('Shopify sales per day', inr_short($M['shop'] / $n), $n . ' days with data', 'clock') ?><?php endif; ?>
 </div>
 
 <?php
-$asc = array_reverse($q('SELECT * FROM perf_daily WHERE ym = ? ORDER BY day DESC', [$ym]));
+$asc = array_reverse($q('SELECT * FROM perf_daily WHERE ym = ?' . $dayF . ' ORDER BY day DESC', [$ym]));
 $lab = array_map(fn($r) => (string)$r['day'], $asc);
 $spd = array_map(fn($r) => round($r['m_spend'] + $r['g_spend']), $asc);
 $ads = array_map(fn($r) => round($r['m_sales'] + $r['g_sales']), $asc);
@@ -111,7 +117,7 @@ foreach ($wl as $i => $_) { $wb[] = isset($wd[$i]) ? round($wd[$i]['shop'] / $wd
 </div>
 
 <section class="card"><div class="card__h"><h2>Day by day</h2><span class="muted tiny"><?= h(date('F Y', strtotime($ym . '-01'))) ?> · ROAS under 1x in red, 3x and above in green</span></div>
-<?php $rows = $q('SELECT * FROM perf_daily WHERE ym = ? ORDER BY day DESC', [$ym]); $mxSp = max(1.0, ...array_map(fn($r) => (float)$r['m_spend'] + (float)$r['g_spend'], $rows ?: [['m_spend' => 1, 'g_spend' => 0]])); ?>
+<?php $rows = $q('SELECT * FROM perf_daily WHERE ym = ?' . $dayF . ' ORDER BY day DESC', [$ym]); $mxSp = max(1.0, ...array_map(fn($r) => (float)$r['m_spend'] + (float)$r['g_spend'], $rows ?: [['m_spend' => 1, 'g_spend' => 0]])); ?>
 <div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="r">Meta spend</th><th class="r">Meta sales</th><th class="r">Meta ROAS</th><th class="r hm">Google spend</th><th class="r hm">Google sales</th><th class="r">Shopify sales</th><th class="r">MER</th><th class="hm" style="width:18%">Spend</th></tr></thead><tbody>
 <?php foreach ($rows as $r): $sp = $r['m_spend'] + $r['g_spend']; $mr = $div($r['m_sales'], $r['m_spend']); $mm = $div($r['shop'], $sp); ?>
 <tr><td style="white-space:nowrap"><strong><?= h(date('D, j M', strtotime($ym . '-' . sprintf('%02d', $r['day'])))) ?></strong></td><td class="r"><?= h(inr($r['m_spend'])) ?></td><td class="r"><?= h(inr($r['m_sales'])) ?></td>

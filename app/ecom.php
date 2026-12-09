@@ -392,7 +392,7 @@ function ecom_rows(string $from, string $to): array
 
 function ecom_month(string $month): array
 {
-    [$s, $e] = s_month_range($month);
+    [$s, $e] = s_range($month);
     $by = ecom_rows($s, $e);
     $wd = array_filter(working_days($s, min($e, add_days(today(), -1))), fn($d) => true);
     $plat = [];
@@ -419,7 +419,7 @@ function ecom_roas(float $sales, float $spend): string
 /** Daily sales (bars) and ad spend (line) for the month. */
 function ecom_chart(string $month, array $by): string
 {
-    [$s, $e] = s_month_range($month);
+    [$s, $e] = s_range($month);
     $days = []; for ($d = $s; $d <= $e; $d = add_days($d, 1)) { $days[] = $d; }
     $n = count($days);
     $sales = []; $spend = [];

@@ -3,19 +3,20 @@ defined('DD') or exit;
 
 $u = user();
 $today = today();
-$month = s_month($_GET['month'] ?? null);
-$stats = sales_stats($month);
+$P = period_pick(); $month = $P['month'];
+$rk = $P['isMonth'] ? $month : $P['from'] . '..' . min($P['to'], $today);
+$stats = sales_stats($rk);
 $tg = sales_targets($month);
 $members = sales_members();
 $nMem = max(1, count($members));
 $t = $stats['team'];
-$target = (float)$tg['team']['sales'];
+$target = $P['isMonth'] ? (float)$tg['team']['sales'] : 0.0;
 $pace = sales_pace($month, $target, $t['sales']);
 $tPct = pct($t['sales'], $target);
 $aov = $t['orders'] ? $t['sales'] / $t['orders'] : 0;
 $connPct = $t['calls'] ? (int)round($t['connected'] / $t['calls'] * 100) : 0;
-$label = date('F Y', strtotime($month . '-01'));
-$ordTarget = (int)$tg['team']['orders'];
+$label = $P['label'];
+$ordTarget = $P['isMonth'] ? (int)$tg['team']['orders'] : 0;
 $avgCalls = $pace['elapsed'] > 0 ? round($t['calls'] / $pace['elapsed']) : 0;
 $hasData = $t['orders'] || $t['calls'];
 
@@ -27,13 +28,13 @@ layout_head('Inside Sales');
     <?php if ($u['role'] === 'admin'): ?><a class="btn btn--ghost" href="<?= h(url('salestargets', ['month' => $month])) ?>"><?= icon('target') ?>Set targets</a><?php endif; ?>
   </div>
 </div>
-<?php s_month_filter('salesdash', $month); ?>
-<?php bhanu_combined_card($month); track_person_panel($month, 'bhanu', 'Bhanu · Inside Sales'); ?>
+<div style="margin:0 0 12px"><?= period_bar('salesdash', $P) ?></div>
+<?php if ($P['isMonth']) { bhanu_combined_card($month); track_person_panel($month, 'bhanu', 'Bhanu · Inside Sales'); } ?>
 
 <section class="card tgt" aria-label="Team target">
   <?php if ($target > 0): ?>
     <div class="tgt__top">
-      <div><span class="tgt__l">Team sales this month</span>
+      <div><span class="tgt__l">Team sales</span>
         <div class="bignum"><strong><?= h(inr($t['sales'])) ?></strong><span class="muted">of <?= h(inr($target)) ?> target</span>
           <span class="chip <?= (!$pace['live'] || $tPct >= $pace['expected_pct']) ? 'chip--ok' : 'chip--warn' ?>"><?= $tPct ?>% achieved</span></div></div>
       <?php if ($pace['live']): ?><div class="tgt__pace muted tiny">Should be at <?= (int)$pace['expected_pct'] ?>% by today<br><?= (int)$pace['elapsed'] ?> of <?= (int)$pace['total_days'] ?> working days gone</div><?php endif; ?>
@@ -47,7 +48,7 @@ layout_head('Inside Sales');
     </div>
   <?php else: ?>
     <div class="bignum"><strong><?= h(inr($t['sales'])) ?></strong><span class="muted">team sales in <?= h($label) ?></span></div>
-    <p class="muted tiny">No monthly target is set yet.<?php if ($u['role'] === 'admin'): ?> <a href="<?= h(url('salestargets', ['month' => $month])) ?>">Set the team target</a> to see progress, pace and the amount needed per day.<?php endif; ?></p>
+    <?php if (!$P['isMonth']): ?><p class="muted tiny">Targets show when you pick Month.</p><?php else: ?><p class="muted tiny">No monthly target is set yet.<?php if ($u['role'] === 'admin'): ?> <a href="<?= h(url('salestargets', ['month' => $month])) ?>">Set the team target</a> to see progress, pace and the amount needed per day.<?php endif; ?></p><?php endif; ?>
   <?php endif; ?>
 </section>
 
@@ -78,7 +79,7 @@ layout_head('Inside Sales');
   <div class="dash__col">
     <section class="card" aria-label="Sales against target">
       <div class="card__h"><h2>Sales against target</h2><span class="muted tiny"><?= $target > 0 ? 'Dashed line is the straight path to target' : 'Running total this month' ?></span></div>
-      <?= sales_chart($month, $stats['daily'], $target) ?>
+      <?= sales_chart($rk, $stats['daily'], $target) ?>
     </section>
     <section class="card" aria-label="Team">
       <div class="card__h"><h2>Team</h2><span class="muted tiny"><?= count($stats['per']) ?> people</span></div>

@@ -4,8 +4,9 @@ defined('DD') or exit;
 $me = user();
 $isAdmin = $me['role'] === 'admin';
 $today = today();
-$month = s_month($_GET['month'] ?? null);
-$self = url('ecomdash', ['month' => $month]);
+$P = period_pick(); $month = $P['month'];
+$rk = $P['isMonth'] ? $month : $P['from'] . '..' . min($P['to'], $today);
+$self = url('ecomdash', array_filter(['range' => $_GET['range'] ?? null, 'from' => $_GET['from'] ?? null, 'to' => $_GET['to'] ?? null, 'month' => $month]));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
     csrf_verify();
@@ -30,9 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
     redirect($self);
 }
 
-$m = ecom_month($month);
+$m = ecom_month($rk);
 $by = $m['by']; $plat = $m['plat']; $tot = $m['tot'];
-[$mS, $mE] = s_month_range($month);
+[$mS, $mE] = s_range($rk);
 $lastDay = $by ? max(array_keys($by)) : null;
 $day = valid_date($_GET['d'] ?? '') ? (string)$_GET['d'] : ($lastDay ?? $today);
 $dayRows = ecom_rows($day, $day)[$day] ?? [];
@@ -44,11 +45,11 @@ $daysList = []; for ($d = min($mE, $today); $d >= $mS; $d = add_days($d, -1)) { 
 layout_head('E-commerce');
 ?>
 <div class="pagehead">
-  <div><h1>E-commerce</h1><p class="muted">Blinkit, Myntra, Hyugalife and Tata 1mg · sales and ad spend every day · <?= h(date('F Y', strtotime($month . '-01'))) ?></p></div>
+  <div><h1>E-commerce</h1><p class="muted">Blinkit, Myntra, Hyugalife and Tata 1mg · sales and ad spend every day · <?= h($P['label']) ?></p></div>
   <div class="pagehead__r"><a class="btn btn--ghost" href="<?= h(url('exports')) ?>"><?= icon('download') ?>Download data</a></div>
 </div>
-<?php s_month_filter('ecomdash', $month); ?>
-<?php track_person_panel($month, 'ritik', 'Ritik · E-commerce'); ?>
+<div style="margin:0 0 12px"><?= period_bar('ecomdash', $P) ?></div>
+<?php if ($P['isMonth']) { track_person_panel($month, 'ritik', 'Ritik · E-commerce'); } ?>
 
 <div class="kpis kpis--4">
   <div class="kpi"><div class="kpi__top"><span class="kpi__l">Sales</span><span class="kpi__ic kpi__ic--ok"><?= icon('trend') ?></span></div><strong class="kpi__v"><?= h(inr_short($tot['sales'])) ?></strong><span class="kpi__s"><?= h(inr($tot['sales'])) ?></span></div>
@@ -78,7 +79,7 @@ layout_head('E-commerce');
 </div>
 <section class="card" aria-label="Daily sales and spend chart">
   <div class="card__h"><h2>Every day</h2><span class="legend"><i class="lgd lgd--bar"></i>Sales <i class="lgd lgd--spend"></i>Ad spend</span></div>
-  <?= ecom_chart($month, $by) ?>
+  <?= ecom_chart($rk, $by) ?>
 </section>
 
 <section class="card" aria-label="Day detail">
@@ -105,7 +106,7 @@ layout_head('E-commerce');
     <thead><tr><th>Date</th><?php foreach (ecom_sheet_platforms() as $k => $p): ?><th class="r"><?= h($p[0]) ?></th><?php endforeach; ?><th class="r">Total sales</th><th class="r">Total spend</th><th class="r hm">ROAS</th></tr></thead>
     <tbody>
     <?php foreach ($daysList as $d): $wd = is_working_day($d); $ds = array_sum(array_column($by[$d] ?? [], 'sales')); $dp = array_sum(array_column($by[$d] ?? [], 'spend')); ?>
-      <tr class="<?= $wd || isset($by[$d]) ? '' : 'is-dim' ?>"><td><a href="<?= h(url('ecomdash', ['month' => $month, 'd' => $d])) ?>"><?= h(fmt_date($d)) ?></a></td>
+      <tr class="<?= $wd || isset($by[$d]) ? '' : 'is-dim' ?>"><td><a href="<?= h(url('ecomdash', array_filter(['range' => $_GET['range'] ?? null, 'from' => $_GET['from'] ?? null, 'to' => $_GET['to'] ?? null, 'month' => $month, 'd' => $d]))) ?>"><?= h(fmt_date($d)) ?></a></td>
         <?php foreach (ecom_sheet_platforms() as $k => $p): $r = $by[$d][$k] ?? null; ?>
           <td class="r <?= !$r && $wd && $d < $today ? 'is-low' : '' ?>"><?= $r ? h(inr_short((float)$r['sales'])) . ' <span class="muted tiny">/ ' . h(inr_short((float)$r['spend'])) . '</span>' : '–' ?></td>
         <?php endforeach; ?>

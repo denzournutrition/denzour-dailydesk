@@ -7,13 +7,20 @@ $one = fn(string $sql, array $a = []) => ($q($sql, $a)[0] ?? []);
 $has = inf_has_data();
 $months = array_column($q('SELECT DISTINCT month m FROM inf_order ORDER BY m DESC'), 'm');
 $curM = substr($today, 0, 7);
-$m = (string)($_GET['month'] ?? ''); if ($m !== 'all' && !in_array($m, $months, true)) { $m = in_array($curM, $months, true) ? $curM : ($months[0] ?? $curM); }
-$all = $m === 'all';
-$mLabel = $all ? 'All months' : date('F Y', strtotime($m . '-01'));
-$mw = $all ? '1=1' : "month = '$m'";
+$PR = period_pick(); $rng = !$PR['isMonth'];
+if ($rng) {
+    $m = substr(min($PR['to'], $today), 0, 7); $all = false;
+    $mLabel = $PR['label']; $mw = "day BETWEEN '" . $PR['from'] . "' AND '" . min($PR['to'], $today) . "'";
+} else {
+    $m = (string)($_GET['month'] ?? ''); if ($m !== 'all' && !in_array($m, $months, true)) { $m = in_array($curM, $months, true) ? $curM : ($months[0] ?? $curM); }
+    $all = $m === 'all';
+    $mLabel = $all ? 'All months' : date('F Y', strtotime($m . '-01'));
+    $mw = $all ? '1=1' : "month = '$m'";
+}
 $tabs = ['overview' => 'Overview', 'codes' => 'Influencers', 'daily' => 'Day by day', 'products' => 'Products and cost', 'payouts' => 'Payouts', 'barter' => 'Barter and stacks', 'orders' => 'All orders'];
 $tabNow = isset($tabs[$_GET['t'] ?? '']) ? $_GET['t'] : 'overview';
-$keep = ['month' => $m];
+$keep = array_filter(['range' => $_GET['range'] ?? null, 'from' => $_GET['from'] ?? null, 'to' => $_GET['to'] ?? null, 'month' => $rng ? null : $m]);
+$keepHidden = ''; foreach ($keep as $kk => $kv) { $keepHidden .= '<input type="hidden" name="' . h($kk) . '" value="' . h((string)$kv) . '">'; }
 $pct = fn(float $v, float $t) => $t > 0 ? round($v / $t * 100) : 0;
 $kpi = fn(string $l, string $v, string $s = '', string $ic = 'trend', string $cls = '') => '<div class="kpi"><div class="kpi__top"><span class="kpi__l">' . h($l) . '</span><span class="kpi__ic ' . $cls . '">' . icon($ic) . '</span></div><strong class="kpi__v">' . $v . '</strong><span class="kpi__s">' . $s . '</span></div>';
 $disp = []; foreach ($q('SELECT code, disp, name, insta, stack, comm FROM inf_code') as $r) { $disp[$r['code']] = $r; }
@@ -25,9 +32,7 @@ layout_head('Influencers');
 ?>
 <div class="pagehead">
   <div><h1>Influencers</h1><p class="muted">Bhanu Verma: influencer-code sales, cost, payouts and barter · <?= h($mLabel) ?><?= isset($meta['synced_at']) ? ' · sheet read ' . h(fmt_date(substr($meta['synced_at'], 0, 10))) . ' ' . h(substr($meta['synced_at'], 11, 5)) : '' ?></p></div>
-  <div class="pagehead__r">
-    <form method="get" class="inline"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="<?= h($tabNow) ?>">
-      <select name="month" onchange="this.form.submit()" aria-label="Month"><option value="all" <?= $all ? 'selected' : '' ?>>All months</option><?php foreach ($months as $mo): ?><option value="<?= h($mo) ?>" <?= $mo === $m ? 'selected' : '' ?>><?= h(date('F Y', strtotime($mo . '-01'))) ?></option><?php endforeach; ?></select></form></div>
+  <div class="pagehead__r"><?= period_bar('infdash', $PR, ['t' => $tabNow]) ?><a class="btn btn--ghost btn--sm" href="<?= h(url('infdash', ['t' => $tabNow, 'month' => 'all'])) ?>">All months</a></div>
 </div>
 <?php if (!$has): ?>
 <section class="card"><p class="muted">No influencer data yet. The workbook is linked under Admin, Google Sheets ("Influencers (Bhanu Verma)") and is read every 5 minutes; press Sync now there to read it immediately.</p></section>
@@ -35,8 +40,8 @@ layout_head('Influencers');
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabs as $tk => $tl): ?><a class="btn btn--sm <?= $tk === $tabNow ? '' : 'btn--ghost' ?>" href="<?= h(url('infdash', ['t' => $tk] + $keep)) ?>"><?= h($tl) ?></a> <?php endforeach; ?></div>
 
 <?php $pm = isset($m) ? (string)$m : '';
-bhanu_combined_card($pm);
-track_person_panel($pm, $pm >= '2026-12' ? 'bhanu' : 'sourabh', $pm >= '2026-12' ? 'Bhanu Verma · Influencers' : 'Sourabh · Influencers'); ?>
+if (!$rng) { bhanu_combined_card($pm);
+track_person_panel($pm, $pm >= '2026-12' ? 'bhanu' : 'sourabh', $pm >= '2026-12' ? 'Bhanu Verma · Influencers' : 'Sourabh · Influencers'); } ?>
 <?php
 $S = $one("SELECT COALESCE(SUM(amount),0) s, COUNT(*) n, COUNT(DISTINCT code) c FROM inf_order WHERE kind='sale' AND $mw");
 $L = $one("SELECT COUNT(*) n, COALESCE(SUM(value),0) v FROM inf_order WHERE kind='lost' AND $mw");
@@ -45,11 +50,11 @@ $C = $one("SELECT COALESCE(SUM(amount),0) a, COALESCE(SUM(cogs+ship),0) c, COUNT
 $sales = (float)$S['s']; $nOrd = (int)$S['n']; $aov = $nOrd ? $sales / $nOrd : 0;
 $allOrd = $nOrd + (int)$L['n'] + (int)$P['n'];
 $first = []; foreach ($q("SELECT code, MIN(month) f, MIN(day) fd, MAX(day) ld, SUM(amount) s, COUNT(*) n FROM inf_order WHERE kind='sale' GROUP BY code") as $r) { $first[$r['code']] = $r; }
-$newC = 0; if (!$all) { foreach ($q("SELECT DISTINCT code FROM inf_order WHERE kind='sale' AND month = ?", [$m]) as $r) { if (($first[$r['code']]['f'] ?? '') === $m) { $newC++; } } }
+$newC = 0; if (!$all && !$rng) { foreach ($q("SELECT DISTINCT code FROM inf_order WHERE kind='sale' AND month = ?", [$m]) as $r) { if (($first[$r['code']]['f'] ?? '') === $m) { $newC++; } } }
 $perf = []; foreach ($q('SELECT * FROM inf_perf') as $r) { $perf[$r['month']] = $r; }
-$spend = $all ? array_sum(array_column($perf, 'spend')) : (float)($perf[$m]['spend'] ?? 0);
-$spendSales = $all ? array_sum(array_map(fn($p) => $p['spend'] > 0 ? $p['sales'] : 0, $perf)) : (float)($perf[$m]['sales'] ?? 0);
-$prevM = !$all ? date('Y-m', strtotime($m . '-01 -1 month')) : ''; $prevS = $prevM !== '' ? (float)$one("SELECT COALESCE(SUM(amount),0) s FROM inf_order WHERE kind='sale' AND month = ?", [$prevM])['s'] : 0;
+$spend = $all ? array_sum(array_column($perf, 'spend')) : ($rng ? 0.0 : (float)($perf[$m]['spend'] ?? 0));
+$spendSales = $all ? array_sum(array_map(fn($p) => $p['spend'] > 0 ? $p['sales'] : 0, $perf)) : ($rng ? 0.0 : (float)($perf[$m]['sales'] ?? 0));
+$prevM = (!$all && !$rng) ? date('Y-m', strtotime($m . '-01 -1 month')) : ''; $prevS = $prevM !== '' ? (float)$one("SELECT COALESCE(SUM(amount),0) s FROM inf_order WHERE kind='sale' AND month = ?", [$prevM])['s'] : 0;
 $estComm = round($sales * 0.95 * 0.10);
 ?>
 
@@ -121,7 +126,7 @@ $mm2 = array_reverse($q("SELECT month, SUM(amount) s, COUNT(*) n FROM inf_order 
 </div>
 <section class="card"><div class="card__h"><h2>Influencer codes · <?= h($mLabel) ?></h2><span class="muted tiny"><?= count($list) ?> shown</span></div>
   <div style="margin-bottom:10px"><a class="chip <?= $flt === '' ? '' : 'chip--warn' ?>" href="<?= h(url('infdash', $pk)) ?>">All</a> <?php foreach ($cnt as $cn => $cv): ?><a class="chip <?= $flt === $cn ? '' : 'chip--warn' ?>" href="<?= h(url('infdash', $pk + ['f' => $cn])) ?>"><?= h($cn) ?> <?= $cv ?></a> <?php endforeach; ?></div>
-  <form method="get" class="formrow"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="codes"><input type="hidden" name="month" value="<?= h($m) ?>"><input type="hidden" name="f" value="<?= h($flt) ?>">
+  <form method="get" class="formrow"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="codes"><?= $keepHidden ?><input type="hidden" name="f" value="<?= h($flt) ?>">
     <label class="field grow"><span>Search</span><input name="q" value="<?= h($qs) ?>" placeholder="Code, name or Instagram"></label><button class="btn btn--ghost" type="submit">Search</button></form>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Code</th><th class="r">Sales</th><th class="r">Orders</th><th class="r">Avg order</th><th class="r hm">Share</th><th class="r hm">Lost</th><th>Last order</th><th class="r hm">Lifetime</th><th>Status</th></tr></thead><tbody>
   <?php foreach (array_slice($list, 0, 200) as $r): $d = $disp[$r['code']] ?? []; [$sl, $sc] = $stat($r['code']); $f0 = $first[$r['code']] ?? []; ?>
@@ -210,7 +215,7 @@ $mm2 = array_reverse($q("SELECT month, SUM(amount) s, COUNT(*) n FROM inf_order 
   $ord = $q($sql . ' ORDER BY day DESC, rowid DESC LIMIT 400', $args); $pk = ['t' => 'orders'] + $keep; $kn = ['sale' => 'Sales', 'lost' => 'Lost', 'pending' => 'Pending']; ?>
 <section class="card"><div class="card__h"><h2>All orders · <?= h($mLabel) ?></h2><span class="muted tiny"><?= count($ord) ?> shown, newest first</span></div>
   <div style="margin-bottom:10px"><a class="chip <?= $kf === '' ? '' : 'chip--warn' ?>" href="<?= h(url('infdash', $pk)) ?>">All <?= array_sum($kc) ?></a> <?php foreach ($kn as $kk => $kl): if (!isset($kc[$kk])) { continue; } ?><a class="chip <?= $kf === $kk ? '' : 'chip--warn' ?>" href="<?= h(url('infdash', $pk + ['k' => $kk])) ?>"><?= h($kl) ?> <?= $kc[$kk] ?></a> <?php endforeach; ?></div>
-  <form method="get" class="formrow"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="orders"><input type="hidden" name="month" value="<?= h($m) ?>"><input type="hidden" name="k" value="<?= h($kf) ?>">
+  <form method="get" class="formrow"><input type="hidden" name="p" value="infdash"><input type="hidden" name="t" value="orders"><?= $keepHidden ?><input type="hidden" name="k" value="<?= h($kf) ?>">
     <label class="field grow"><span>Search</span><input name="q" value="<?= h($qs) ?>" placeholder="Code, order number or product"></label><button class="btn btn--ghost" type="submit">Search</button></form>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Date</th><th>Order</th><th>Code</th><th class="r">Amount rec.</th><th>Status</th><th class="r hm">Transit</th><th class="hm">Products</th><th class="r hm">Qty</th><th class="r hm">COGS</th><th class="r hm">Shipping</th><th class="r hm">Total</th><th class="r hm">Realisation</th></tr></thead><tbody>
   <?php foreach ($ord as $o): $cost = (float)($o['tot'] > 0 ? $o['tot'] : $o['cogs'] + $o['ship']); $real = (float)($o['realv'] > 0 ? $o['realv'] : ($o['cogs'] > 0 && $o['kind'] === 'sale' ? $o['amount'] - $cost : 0)); ?><tr><td><?= h(fmt_date($o['day'])) ?></td><td><?= h($o['oid']) ?></td><td><strong><?= h($dn($o['code'])) ?></strong></td><td class="r"><?= $o['kind'] === 'sale' ? h(inr((float)$o['amount'])) : ($o['amount'] > 0 ? h(inr((float)$o['amount'])) : '–') ?></td>

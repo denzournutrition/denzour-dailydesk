@@ -3,10 +3,15 @@ defined('DD') or exit;
 /* Khushboo's order desk: Shopify order confirmations, offline sale, online sale, B2B COD, samples, RTO. */
 $pdo = db(); $today = today();
 $q = fn(string $sql, array $a = []) => (function () use ($pdo, $sql, $a) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); })();
-$ym = s_month($_GET['month'] ?? null);
+$PR = period_pick(); $ym = $PR['isMonth'] ? $PR['month'] : substr(min($PR['to'], $today), 0, 7);
 $curYm = substr($today, 0, 7); $isCur = $ym === $curYm;
 $dim = (int)date('t', strtotime($ym . '-01')); $upto = $isCur ? (int)substr($today, 8, 2) : $dim;
 $prev = date('Y-m', strtotime($ym . '-01 -1 month'));
+$dlo = (!$PR['isMonth'] && substr($PR['from'], 0, 7) === $ym) ? (int)substr($PR['from'], 8, 2) : 0;
+$dhi = $PR['isMonth'] ? 31 : (int)substr(min($PR['to'], $today), 8, 2);
+if (!$PR['isMonth']) { $upto = $dhi; }
+$dayF = ' AND day BETWEEN ' . $dlo . ' AND ' . $dhi;
+$d1 = max(1, $dlo);
 $tabs = ['overview' => 'Orders overview', 'orders' => 'All orders', 'offline' => 'Offline and online sale', 'b2b' => 'B2B COD', 'samples' => 'Samples and RTO'];
 $tabNow = isset($tabs[$_GET['t'] ?? '']) ? $_GET['t'] : 'overview';
 $pct = fn(float $v, float $t) => $t > 0 ? round($v / $t * 100) : 0;
@@ -15,9 +20,9 @@ $SC = ['del' => 'Delivered', 'tra' => 'In transit', 'ofd' => 'Out for delivery',
 $chip = fn(string $sc, string $txt = '') => '<span class="chip ' . (in_array($sc, ['rto', 'can'], true) ? 'chip--warn' : '') . '">' . h($txt !== '' ? $txt : ($SC[$sc] ?? $sc)) . '</span>';
 $dchip = fn(string $s) => '<span class="chip ' . (preg_match('/rto|return|cancel|lost/i', $s) ? 'chip--warn' : '') . '">' . h($s !== '' ? $s : '–') . '</span>';
 $dayLbl = fn(string $d) => $d === '' ? '–' : fmt_date($d);
-$sum = function (string $m) use ($q): array {
+$sum = function (string $m) use ($q, $dayF): array {
     $r = $q("SELECT COUNT(*) n, SUM(sc != 'can') valid, SUM(CASE WHEN sc != 'can' THEN amt ELSE 0 END) val, SUM(sc = 'del') del, SUM(sc = 'rto') rto, SUM(sc = 'can') can, SUM(sc IN ('tra','ofd')) tra, SUM(sc = 'oth') oth,
-        SUM(lower(pay) LIKE 'partial%') part, SUM(lower(pay) LIKE 'cod%') cod FROM kb_conf WHERE ym = ?", [$m]);
+        SUM(lower(pay) LIKE 'partial%') part, SUM(lower(pay) LIKE 'cod%') cod FROM kb_conf WHERE ym = ?" . $dayF, [$m]);
     return array_map('floatval', $r[0] ?? []);
 };
 $M = $sum($ym); $P = $sum($prev);
@@ -36,11 +41,11 @@ layout_head('Order desk');
 <?php layout_foot(); return; endif; ?>
 
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabs as $tk => $tl): ?><a class="btn btn--sm <?= $tk === $tabNow ? '' : 'btn--ghost' ?>" href="<?= h(url('kbdash', ['t' => $tk, 'month' => $ym])) ?>"><?= h($tl) ?></a> <?php endforeach; ?></div>
-<?php if (in_array($tabNow, ['overview', 'orders'], true)) { s_month_filter('kbdash', $ym, '<input type="hidden" name="t" value="' . h($tabNow) . '">'); } ?>
+<?php if (in_array($tabNow, ['overview', 'orders'], true)) { echo '<div style="margin:0 0 12px">' . period_bar('kbdash', $PR, ['t' => $tabNow]) . '</div>'; } ?>
 
 <?php if ($tabNow === 'overview'):
   $closed = $M['del'] + $M['rto']; $perDay = $upto > 0 ? $M['valid'] / $upto : 0;
-  $pm = $q("SELECT COUNT(*) n FROM kb_conf WHERE ym = ? AND day BETWEEN 1 AND ?", [$prev, $upto]); $pSame = (float)($pm[0]['n'] ?? 0);
+  $pm = $q("SELECT COUNT(*) n FROM kb_conf WHERE ym = ? AND day BETWEEN ? AND ?", [$prev, max(1, $dlo), $upto]); $pSame = (float)($pm[0]['n'] ?? 0);
   $delta = $pSame > 0 ? round(($M['n'] - $pSame) / $pSame * 100) : null;
   $aov = $M['valid'] > 0 ? $M['val'] / $M['valid'] : 0;
 ?>
@@ -57,9 +62,9 @@ layout_head('Order desk');
 </div>
 
 <?php
-$dd = []; foreach ($q("SELECT day, COUNT(*) n, SUM(CASE WHEN sc != 'can' THEN amt ELSE 0 END) v, SUM(sc = 'rto') rto FROM kb_conf WHERE ym = ? AND day > 0 GROUP BY day", [$ym]) as $r) { $dd[(int)$r['day']] = $r; }
+$dd = []; foreach ($q("SELECT day, COUNT(*) n, SUM(CASE WHEN sc != 'can' THEN amt ELSE 0 END) v, SUM(sc = 'rto') rto FROM kb_conf WHERE ym = ? AND day > 0" . $dayF . " GROUP BY day", [$ym]) as $r) { $dd[(int)$r['day']] = $r; }
 $cl = []; $co = []; $cv = []; $cr = []; $ma = [];
-for ($d = 1; $d <= $upto; $d++) { $cl[] = (string)$d; $co[] = (int)($dd[$d]['n'] ?? 0); $cv[] = round((float)($dd[$d]['v'] ?? 0)); $cr[] = (int)($dd[$d]['rto'] ?? 0); }
+for ($d = $d1; $d <= $upto; $d++) { $cl[] = (string)$d; $co[] = (int)($dd[$d]['n'] ?? 0); $cv[] = round((float)($dd[$d]['v'] ?? 0)); $cr[] = (int)($dd[$d]['rto'] ?? 0); }
 foreach ($co as $i => $_) { $w = array_slice($co, max(0, $i - 6), min(7, $i + 1)); $ma[] = round(array_sum($w) / count($w), 1); }
 $nf = fn($v) => number_format((float)$v, $v == floor($v) ? 0 : 1);
 $closedC = $M['del'] + $M['rto'];
@@ -80,17 +85,17 @@ $closedC = $M['del'] + $M['rto'];
 </div>
 
 <section class="card"><div class="card__h"><h2>Day by day</h2><span class="muted tiny">orders she confirmed each day</span></div>
-  <?php $days = []; foreach ($q("SELECT day, COUNT(*) n, SUM(CASE WHEN sc != 'can' THEN amt ELSE 0 END) v, SUM(sc = 'rto') rto FROM kb_conf WHERE ym = ? AND day > 0 GROUP BY day", [$ym]) as $r) { $days[(int)$r['day']] = $r; }
+  <?php $days = []; foreach ($q("SELECT day, COUNT(*) n, SUM(CASE WHEN sc != 'can' THEN amt ELSE 0 END) v, SUM(sc = 'rto') rto FROM kb_conf WHERE ym = ? AND day > 0" . $dayF . " GROUP BY day", [$ym]) as $r) { $days[(int)$r['day']] = $r; }
         $mx = max(1, max(array_merge([1], array_map(fn($r) => (int)$r['n'], $days)))); ?>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="r">Orders</th><th class="r">Value</th><th class="r">RTO</th><th style="width:40%"></th></tr></thead><tbody>
-  <?php for ($d = $upto; $d >= 1; $d--): $r = $days[$d] ?? null; $dt = $ym . '-' . sprintf('%02d', $d); ?>
+  <?php for ($d = $upto; $d >= $d1; $d--): $r = $days[$d] ?? null; $dt = $ym . '-' . sprintf('%02d', $d); ?>
     <tr><td><strong><?= h(date('D, j M', strtotime($dt))) ?></strong></td><td class="r"><?= $r ? (int)$r['n'] : '<span class="muted">–</span>' ?></td><td class="r"><?= $r ? h(inr((float)$r['v'])) : '–' ?></td><td class="r"><?= $r && $r['rto'] ? (int)$r['rto'] : '' ?></td><td><span class="hbar__t"><i style="width:<?= $r ? round($r['n'] / $mx * 100) : 0 ?>%"></i></span></td></tr>
   <?php endfor; ?></tbody></table></div></section>
 
 <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
 <?php
-$mix = function (string $title, string $sql) use ($q, $ym, $pct, $M) {
-    $rows = $q($sql, [$ym]); $parts = array_map(fn($r) => [$r['k'] !== '' ? $r['k'] : 'Not filled', (int)$r['n']], array_slice($rows, 0, 7));
+$mix = function (string $title, string $sql) use ($q, $ym, $pct, $M, $dayF) {
+    $rows = $q(str_replace('WHERE ym = ?', 'WHERE ym = ?' . $dayF, $sql), [$ym]); $parts = array_map(fn($r) => [$r['k'] !== '' ? $r['k'] : 'Not filled', (int)$r['n']], array_slice($rows, 0, 7));
     echo '<section class="card"><div class="card__h"><h2>' . h($title) . '</h2></div>' . ch_donut($parts, (string)(int)$M['n'], 'orders') . '</section>';
 };
 $mix('Payment type', "SELECT pay k, COUNT(*) n FROM kb_conf WHERE ym = ? GROUP BY pay ORDER BY n DESC");
@@ -113,7 +118,7 @@ $att = $isCur ? array_filter($att, fn($r) => $r['sc'] === 'rto' || (int)$r['day'
 
 <?php elseif ($tabNow === 'orders'):
   $sf = isset($SC[$_GET['s'] ?? '']) ? $_GET['s'] : 'all';
-  $rows = $q('SELECT * FROM kb_conf WHERE ym = ?' . ($sf !== 'all' ? ' AND sc = ?' : '') . ' ORDER BY day DESC, oid DESC LIMIT 600', $sf !== 'all' ? [$ym, $sf] : [$ym]);
+  $rows = $q('SELECT * FROM kb_conf WHERE ym = ?' . $dayF . ($sf !== 'all' ? ' AND sc = ?' : '') . ' ORDER BY day DESC, oid DESC LIMIT 600', $sf !== 'all' ? [$ym, $sf] : [$ym]);
 ?>
 <div class="pagehead__r" style="margin:0 0 12px;flex-wrap:wrap"><a class="btn btn--sm <?= $sf === 'all' ? '' : 'btn--ghost' ?>" href="<?= h(url('kbdash', ['t' => 'orders', 'month' => $ym])) ?>">All</a> <?php foreach ($SC as $sk => $sl): ?><a class="btn btn--sm <?= $sf === $sk ? '' : 'btn--ghost' ?>" href="<?= h(url('kbdash', ['t' => 'orders', 'month' => $ym, 's' => $sk])) ?>"><?= h($sl) ?></a> <?php endforeach; ?></div>
 <section class="card"><div class="card__h"><h2><?= count($rows) ?> orders</h2></div>
