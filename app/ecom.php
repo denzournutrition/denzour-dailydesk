@@ -294,6 +294,26 @@ function ecom_tab(array $tab, string $filename): array
         if (!$agg) { $res['note'] = 'No orders with a valid date.'; }
         return $res;
     }
+    // Product lines with the date only on the first line of each block (Date, Product, Selling, Quantity Sold, Sale Price).
+    foreach (array_slice($rows, 0, 10, true) as $i => $r) {
+        $n = array_map(fn($c) => ecom_norm((string)$c), $r);
+        $iD = array_search('date', $n, true); $iP = array_search('product', $n, true); $iA = array_search('saleprice', $n, true); $iQ = array_search('quantitysold', $n, true);
+        if ($iD === false || $iP === false || $iA === false || array_search('orderid', $n, true) !== false) { continue; }
+        $agg = []; $cur = '';
+        foreach (array_slice($rows, $i + 1) as $x) {
+            $dt = trim((string)($x[$iD] ?? ''));
+            if ($dt !== '') { $cur = s_date(preg_replace('#/{2,}#', '/', $dt)) ?: ''; }
+            if ($cur === '' || preg_match('/denzuu|drink|beverage/i', implode(' ', array_map('strval', $x)))) { continue; }
+            $amt = s_amount($x[$iA] ?? 0); if ($amt <= 0) { continue; }
+            $a = &$agg[$cur];
+            $a = $a ?? ['p' => '', 'day' => $cur, 'sales' => 0.0, 'orders' => 0, 'units' => 0];
+            $a['sales'] += $amt; $a['units'] += $iQ !== false ? (int)round(s_amount($x[$iQ] ?? 0)) : 0;
+            unset($a);
+        }
+        $res['ok'] = (bool)$agg; $res['cols'] = ['sales', 'units']; $res['rows'] = array_values($agg);
+        if (!$agg) { $res['note'] = 'No product lines with a valid date.'; }
+        return $res;
+    }
     $hi = null; $map = [];
     foreach (array_slice($rows, 0, 25, true) as $i => $r) {
         $m = ecom_find_cols($r);
