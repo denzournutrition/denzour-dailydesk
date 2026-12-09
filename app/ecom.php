@@ -252,7 +252,26 @@ function ecom_tab(array $tab, string $filename): array
     $res = ['name' => (string)$tab['name'], 'ok' => false, 'cols' => [], 'platform' => ecom_platform_key((string)$tab['name']) ?: ecom_platform_key($filename), 'rows' => [], 'note' => ''];
     $rows = $tab['rows'];
     // Denzuu / drinks tabs stay in the workbook but are never read.
-    if (preg_match('/denzuu|drink|beverage/i', (string)$tab['name'])) { $res['note'] = 'Denzuu / drinks tab skipped.'; return $res; }
+    if (preg_match('/denzuu|drink|beverage/i', (string)$tab['name'])) {
+        // Never shown as a platform. Its daily total is only remembered so it can be taken out of Ritik's Blinkit line.
+        $res['note'] = 'Denzuu / drinks tab: not shown, only taken out of Blinkit.';
+        $hi = null; $iD = $iS = null;
+        foreach (array_slice($rows, 0, 10, true) as $i => $r) {
+            $n = array_map(fn($c) => ecom_norm((string)$c), $r);
+            $d = array_search('date', $n, true); $sp = array_search('saleprice', $n, true);
+            if ($d !== false && $sp !== false) { $hi = $i; $iD = $d; $iS = $sp; break; }
+        }
+        if ($hi === null) { return $res; }
+        $cur = ''; $den = [];
+        foreach (array_slice($rows, $hi + 1) as $x) {
+            $dt = trim((string)($x[$iD] ?? ''));
+            if ($dt !== '') { $cur = s_date(preg_replace('#/{2,}#', '/', $dt)) ?: ''; }
+            if ($cur === '') { continue; }
+            $den[$cur] = ($den[$cur] ?? 0.0) + max(0.0, s_amount($x[$iS] ?? 0));
+        }
+        $res['ok'] = true; $res['cols'] = []; $res['rows'] = []; $res['denzuu'] = $den;
+        return $res;
+    }
     // One line per order (Date, Order Id, ..., Quantity Sold, Invoice Amount): add the orders up day by day.
     foreach (array_slice($rows, 0, 10, true) as $i => $r) {
         $n = array_map(fn($c) => ecom_norm((string)$c), $r);
@@ -340,10 +359,11 @@ function ecom_commit(int $uid, string $filename, array $tabs, array $chosen, arr
     $pdo = db();
     $pdo->beginTransaction();
     $pdo->prepare('INSERT INTO ecom_uploads (user_id, filename, rows_in, created_at) VALUES (?,?,0,?)')->execute([$uid, mb_substr($filename, 0, 200), date('Y-m-d H:i:s')]);
-    $n = 0; $bl = []; $months = [];
+    $n = 0; $bl = []; $months = []; $dz = []; $dzSeen = false;
     foreach ($chosen as $i) {
         $t = $tabs[(int)$i] ?? null;
         if (!$t || empty($t['ok'])) { continue; }
+        if (isset($t['denzuu'])) { $dz = $dz + $t['denzuu']; $dzSeen = true; continue; }
         $fallback = $platformFor[(int)$i] ?? ($t['platform'] ?? '');
         foreach ($t['rows'] as $r) {
             $p = $r['p'] !== '' ? $r['p'] : $fallback;
@@ -362,6 +382,7 @@ function ecom_commit(int $uid, string $filename, array $tabs, array $chosen, arr
             $n++;
         }
     }
+    if ($dzSeen) { set_setting('denzuu_blinkit', json_encode($dz)); foreach ($dz as $dd => $_) { $months[substr($dd, 0, 7)] = 1; } }
     $pdo->exec('UPDATE ecom_uploads SET rows_in = ' . $n . ' WHERE id = ' . (int)$pdo->lastInsertId());
     // Blinkit given as one month total (one or two dates only) is turned into daily figures from the main sale sheet
     foreach ($bl as $bm => $b) {
@@ -435,6 +456,7 @@ function ecom_blinkit_direct(string $month): void
     $st = $pdo->prepare("SELECT day FROM ecom_daily WHERE platform = 'blinkit' AND src <> 'derived' AND day BETWEEN ? AND ?"); $st->execute([$s, $e]);
     foreach ($st as $r) { $real[$r['day']] = 1; }
     $last = max(array_keys($oth));
+    $dzn = json_decode((string)setting('denzuu_blinkit', ''), true); if (!is_array($dzn)) { $dzn = []; }
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM ecom_daily WHERE platform = 'blinkit' AND src = 'derived' AND day BETWEEN ? AND ?")->execute([$s, $e]);
@@ -445,7 +467,7 @@ function ecom_blinkit_direct(string $month): void
                 if ($x['a'] === null) { continue; }
                 $day = $month . '-' . str_pad((string)$d, 2, '0', STR_PAD_LEFT);
                 if ($day > $last || isset($real[$day])) { continue; }
-                $v = (float)$x['a'] - ($oth[$day] ?? 0.0);
+                $v = (float)$x['a'] - ($oth[$day] ?? 0.0) - (float)($dzn[$day] ?? 0.0); // Denzuu drinks are not Denzour
                 if ($v > 0) { $ins->execute([$day, round($v, 2), date('Y-m-d H:i:s')]); }
             }
         }
