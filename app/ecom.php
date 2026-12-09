@@ -81,7 +81,7 @@ function ecom_platform_key(string $text): string
     $t = strtolower($text);
     if (preg_match('/blinkit|grofers|blink it/', $t)) { return 'blinkit'; }
     if (preg_match('/myntra/', $t)) { return 'myntra'; }
-    if (preg_match('/hugu|hyugu|hyuga|hugh|hyug|huyg/', $t)) { return 'hugulife'; }
+    if (preg_match('/hugu|hyugu|hyuga|hugh|hyug|huyg|^\s*hylf/', $t)) { return 'hugulife'; }
     if (preg_match('/1\s*mg|tata/', $t)) { return 'tata1mg'; }
     if (preg_match('/amazon|amzn/', $t)) { return 'amazon'; }
     if (preg_match('/flipkart|flipcart|fk\b/', $t)) { return 'flipkart'; }
@@ -256,6 +256,8 @@ function ecom_tab(array $tab, string $filename): array
     foreach (array_slice($rows, $hi + 1) as $r) {
         $day = s_date($r[$map['date']] ?? '');
         if (!$day) { continue; }
+        // Denzuu and drinks rows stay in the sheet but are left out of every platform number.
+        if (preg_match('/denzuu|drink|beverage/i', implode(' ', array_map('strval', $r)))) { continue; }
         $pk = isset($map['platform']) ? ecom_platform_key((string)($r[$map['platform']] ?? '')) : '';
         $k = $pk . '|' . $day;
         $a = &$agg[$k];
