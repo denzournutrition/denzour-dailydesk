@@ -340,7 +340,7 @@ function ecom_commit(int $uid, string $filename, array $tabs, array $chosen, arr
     $pdo = db();
     $pdo->beginTransaction();
     $pdo->prepare('INSERT INTO ecom_uploads (user_id, filename, rows_in, created_at) VALUES (?,?,0,?)')->execute([$uid, mb_substr($filename, 0, 200), date('Y-m-d H:i:s')]);
-    $n = 0; $bl = [];
+    $n = 0; $bl = []; $months = [];
     foreach ($chosen as $i) {
         $t = $tabs[(int)$i] ?? null;
         if (!$t || empty($t['ok'])) { continue; }
@@ -358,6 +358,7 @@ function ecom_commit(int $uid, string $filename, array $tabs, array $chosen, arr
                 $vals[$f] = $r[$f];
             }
             ecom_save_day($p, $r['day'], $vals, $uid, 'sheet');
+            $months[substr($r['day'], 0, 7)] = 1;
             $n++;
         }
     }
@@ -369,6 +370,7 @@ function ecom_commit(int $uid, string $filename, array $tabs, array $chosen, arr
     }
     $pdo->commit();
     foreach (array_keys($bl) as $bm) { ecom_blinkit_derive($bm); }
+    foreach (array_keys($months ?? []) as $mm) { if (!isset($bl[$mm])) { try { ecom_blinkit_derive($mm); } catch (Throwable $x) { /* never block */ } } }
     return $n;
 }
 
@@ -379,7 +381,7 @@ function ecom_commit(int $uid, string $filename, array $tabs, array $chosen, arr
 function ecom_blinkit_derive(string $month): void
 {
     $raw = setting('blinkit_total:' . $month, '');
-    if ($raw === '') { return; }
+    if ($raw === '') { ecom_blinkit_direct($month); return; }
     $tot = json_decode($raw, true);
     if (!is_array($tot) || (float)($tot['sales'] ?? 0) <= 0) { return; }
     $pdo = db();
@@ -411,6 +413,42 @@ function ecom_blinkit_derive(string $month): void
         $pdo->prepare("DELETE FROM ecom_daily WHERE platform = 'blinkit' AND day BETWEEN ? AND ?")->execute([$s, $e]);
         $ins = $pdo->prepare("INSERT INTO ecom_daily (platform, day, sales, orders, units, spend, user_id, src, updated_at) VALUES ('blinkit', ?, ?, 0, 0, ?, ?, 'sheet', ?)");
         foreach ($der as $day => $v) { if ($v > 0) { $ins->execute([$day, round($v * $k, 2), round($sp * $v / $sum, 2), (int)($tot['uid'] ?? 0), date('Y-m-d H:i:s')]); } }
+        $pdo->commit();
+    } catch (Throwable $x) { $pdo->rollBack(); }
+}
+
+
+/**
+ * No Blinkit month total in a platform sheet: Blinkit for a day = Ritik's main-sheet line for that day minus Myntra, Hyugalife and Tata 1mg.
+ * Days that have a real Blinkit row from a sheet are left alone; only earlier derived rows are replaced.
+ */
+function ecom_blinkit_direct(string $month): void
+{
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) { return; }
+    $pdo = db();
+    [$s, $e] = s_month_range($month);
+    $oth = [];
+    $st = $pdo->prepare("SELECT day, SUM(sales) v FROM ecom_daily WHERE platform IN ('myntra','hugulife','tata1mg') AND day BETWEEN ? AND ? GROUP BY day"); $st->execute([$s, $e]);
+    foreach ($st as $r) { $oth[$r['day']] = (float)$r['v']; }
+    if (!$oth) { return; } // the other three are not in yet, so the split would be wrong
+    $real = [];
+    $st = $pdo->prepare("SELECT day FROM ecom_daily WHERE platform = 'blinkit' AND src <> 'derived' AND day BETWEEN ? AND ?"); $st->execute([$s, $e]);
+    foreach ($st as $r) { $real[$r['day']] = 1; }
+    $last = max(array_keys($oth));
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM ecom_daily WHERE platform = 'blinkit' AND src = 'derived' AND day BETWEEN ? AND ?")->execute([$s, $e]);
+        $ins = $pdo->prepare("INSERT OR IGNORE INTO ecom_daily (platform, day, sales, orders, units, spend, user_id, src, updated_at) VALUES ('blinkit', ?, ?, 0, 0, 0, 0, 'derived', ?)");
+        foreach (track_load_raw($month)['ents'] as $en) {
+            if (track_key($en['name']) !== 'ritik') { continue; }
+            foreach ($en['days'] as $d => $x) {
+                if ($x['a'] === null) { continue; }
+                $day = $month . '-' . str_pad((string)$d, 2, '0', STR_PAD_LEFT);
+                if ($day > $last || isset($real[$day])) { continue; }
+                $v = (float)$x['a'] - ($oth[$day] ?? 0.0);
+                if ($v > 0) { $ins->execute([$day, round($v, 2), date('Y-m-d H:i:s')]); }
+            }
+        }
         $pdo->commit();
     } catch (Throwable $x) { $pdo->rollBack(); }
 }
