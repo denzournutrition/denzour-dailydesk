@@ -99,6 +99,8 @@ function gsync_run(int $id): string
             $msg = kb_import_det($tmp);
         } elseif ($l['kind'] === 'inf') {
             $msg = inf_import($tmp);
+        } elseif ($l['kind'] === 'worklog') {
+            $msg = gw_import($tmp, trim(preg_replace('/^Graphic work\s*[·\-:]\s*/u', '', (string)$l['label'])));
         } elseif ($l['kind'] === 'creative') {
             $msg = cr_import($tmp, (string)($l['label'] !== '' ? $l['label'] : 'Video Editor'));
         } elseif ($l['kind'] === 'b2b') {

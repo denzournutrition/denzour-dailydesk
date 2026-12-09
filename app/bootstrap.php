@@ -164,6 +164,7 @@ function migrate(PDO $pdo): void
     channels_migrate($pdo);
     b2b_migrate($pdo);
     cr_migrate($pdo);
+    gw_migrate($pdo);
     inf_migrate($pdo);
     ct_migrate($pdo);
     kb_migrate($pdo);
@@ -435,6 +436,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $boards[] = ['offlinedash', 'Offline', 'users'];
             $boards[] = ['calldash', 'Calling tracker', 'users'];
             $boards[] = ['videodash', 'Video editor', 'trend'];
+            $boards[] = ['designdash', 'Graphic designers', 'trend'];
             $boards[] = ['kbdash', 'Order desk', 'bag'];
             $boards[] = ['infdash', 'Influencers', 'users'];
             $boards[] = ['perfdash', 'Performance', 'trend'];

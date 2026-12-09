@@ -453,5 +453,15 @@ function report_reminders(array $u): array
             }
         }
     } catch (Throwable $e) { /* never block a page */ }
+    try {
+        $gp = gw_person_for($u);
+        if ($gp !== '') {
+            $fs = gw_fill_status()[$gp] ?? null;
+            if ($fs && $fs['missing']) {
+                $dl = implode(', ', array_map(fn($d) => date('j M', strtotime($d)), $fs['missing']));
+                $out[] = ['Your work tracker sheet has no tasks entered for: ' . $dl . '. Please add what you worked on.', $fs['sheet']];
+            }
+        }
+    } catch (Throwable $e) { /* never block a page */ }
     return $out;
 }
