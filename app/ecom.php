@@ -41,6 +41,17 @@ function ecom_migrate(PDO $pdo): void
         PRIMARY KEY (platform, day)
     )");
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_ecom_day ON ecom_daily(day)');
+    try {
+        if (!$pdo->query("SELECT 1 FROM settings WHERE k = 'seed_ecom_dec'")->fetchColumn()) {
+            $sid = '1K4SB8UaXFjH6LIdFBTeOC5R9-QvXHfxp9udq6-i53JA';
+            $has = $pdo->prepare('SELECT 1 FROM gsync_links WHERE sheet_id = ?'); $has->execute([$sid]);
+            if (!$has->fetchColumn()) {
+                $pdo->prepare('INSERT INTO gsync_links (label, kind, user_id, sheet_id, url, every_min, created_at, month) VALUES (?,?,?,?,?,?,?,?)')
+                    ->execute(['E-commerce platforms (Dec 2026 Sale Report)', 'ecom', 0, $sid, 'https://docs.google.com/spreadsheets/d/' . $sid . '/edit', 5, date('Y-m-d H:i:s'), '']);
+            }
+            $pdo->exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('seed_ecom_dec', '1')");
+        }
+    } catch (Throwable $e) { /* never block start-up */ }
 }
 
 function is_ecom(?array $u = null): bool
@@ -240,6 +251,30 @@ function ecom_tab(array $tab, string $filename): array
 {
     $res = ['name' => (string)$tab['name'], 'ok' => false, 'cols' => [], 'platform' => ecom_platform_key((string)$tab['name']) ?: ecom_platform_key($filename), 'rows' => [], 'note' => ''];
     $rows = $tab['rows'];
+    // Denzuu / drinks tabs stay in the workbook but are never read.
+    if (preg_match('/denzuu|drink|beverage/i', (string)$tab['name'])) { $res['note'] = 'Denzuu / drinks tab skipped.'; return $res; }
+    // One line per order (Date, Order Id, ..., Quantity Sold, Invoice Amount): add the orders up day by day.
+    foreach (array_slice($rows, 0, 10, true) as $i => $r) {
+        $n = array_map(fn($c) => ecom_norm((string)$c), $r);
+        $iD = array_search('date', $n, true); $iO = array_search('orderid', $n, true); $iA = array_search('invoiceamount', $n, true); $iQ = array_search('quantitysold', $n, true);
+        if ($iD === false || $iO === false || $iA === false) { continue; }
+        $agg = []; $seen = [];
+        foreach (array_slice($rows, $i + 1) as $x) {
+            $day = s_date(preg_replace('#/{2,}#', '/', trim((string)($x[$iD] ?? ''))));
+            if (!$day) { continue; }
+            if (preg_match('/denzuu|drink|beverage/i', implode(' ', array_map('strval', $x)))) { continue; }
+            $amt = s_amount($x[$iA] ?? 0); if ($amt <= 0) { continue; }
+            $a = &$agg[$day];
+            $a = $a ?? ['p' => '', 'day' => $day, 'sales' => 0.0, 'orders' => 0, 'units' => 0];
+            $a['sales'] += $amt; $a['units'] += $iQ !== false ? (int)round(s_amount($x[$iQ] ?? 0)) : 1;
+            $oid = trim((string)($x[$iO] ?? '')); $ok = $day . '|' . ($oid !== '' ? $oid : 'r' . count($seen));
+            if (!isset($seen[$ok])) { $seen[$ok] = 1; $a['orders']++; }
+            unset($a);
+        }
+        $res['ok'] = (bool)$agg; $res['cols'] = ['sales', 'orders', 'units']; $res['rows'] = array_values($agg);
+        if (!$agg) { $res['note'] = 'No orders with a valid date.'; }
+        return $res;
+    }
     $hi = null; $map = [];
     foreach (array_slice($rows, 0, 25, true) as $i => $r) {
         $m = ecom_find_cols($r);
