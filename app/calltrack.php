@@ -154,7 +154,7 @@ function ct_import(string $path, string $person): string
     }
     $pdo = db();
     $pdo->beginTransaction();
-    $pdo->prepare('DELETE FROM ct_call WHERE person = ?')->execute([$person]);
+    $pdo->prepare('DELETE FROM ct_call WHERE person = ? AND rown < 1000000')->execute([$person]); // calls typed in the app (rown 1000000+) are kept
     $ins = $pdo->prepare('INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
     foreach ($out as $o) { $ins->execute($o); }
     $pdo->commit();
@@ -223,4 +223,35 @@ function ct_fill_status(): array
         $out[$p] = ['person' => $p, 'sheet' => 'https://docs.google.com/spreadsheets/d/' . $sid . '/edit', 'last' => $last, 'today' => (int)($have[$today] ?? 0), 'missing' => $missing, 'ok' => !$missing];
     }
     return $out;
+}
+
+
+/* ---------- calls typed straight into DailyDesk (no sheet needed) ---------- */
+/** Remark shown in the form => [status group used by every report, default follow-up in days (null = none)]. */
+const CT_REMARKS = [
+    'Interested' => ['hot', 2], 'Highly Interested' => ['hot', 1], 'Not Interested' => ['notint', null], 'Call Back' => ['callback', 1],
+    'Busy' => ['noanswer', 1], 'No Response' => ['noanswer', 1], 'Switched Off' => ['off', 1], 'WhatsApp Sent' => ['connected', 2],
+    'Wants More Discount' => ['hot', 2], 'Wants Samples' => ['hot', 2], 'Wants Credit' => ['hot', 2], 'Wants Small Order' => ['hot', 2],
+    'Wants Dealership' => ['hot', 2], 'Wants Distributorship' => ['hot', 2], 'Wants Monopoly' => ['hot', 2],
+    'Price Issue' => ['connected', 3], 'Trust Issue' => ['connected', 3], 'No Current Demand' => ['notint', null],
+    'Already Associated' => ['notint', null], 'Existing Customer' => ['connected', 7], 'Order Pending' => ['hot', 1],
+    'Payment Pending' => ['hot', 1], 'Order Confirmed' => ['deal', null], 'Follow-up Later' => ['callback', 7],
+    'Wrong Number' => ['wrong', null], 'Business Closed' => ['wrong', null], 'Owner Unavailable' => ['callback', 1],
+];
+
+function ct_app_save(string $person, string $day, string $name, string $phone, string $city, string $remark, string $note, string $due): string
+{
+    $pdo = db();
+    if (!isset(CT_REMARKS[$remark])) { return 'Choose a remark.'; }
+    $ph = ct_phone($phone);
+    if ($ph === '') { return 'Enter a valid 10-digit phone number.'; }
+    if (!valid_date($day)) { return 'Choose a valid date.'; }
+    [$cat, $days] = CT_REMARKS[$remark];
+    if ($due !== '' && (!valid_date($due) || $due < $day)) { $due = ''; }
+    if ($due === '' && $days !== null) { [$due] = ct_due($cat, $note, $day); $nd = add_days($day, (int)$days); if ($due === '' || $due <= add_days($day, 1)) { $due = $nd; } }
+    if ($cat === 'deal') { $due = ''; }
+    $n = (int)$pdo->query("SELECT COALESCE(MAX(rown), 999999) FROM ct_call WHERE person = " . $pdo->quote($person) . " AND rown >= 1000000")->fetchColumn() + 1;
+    $pdo->prepare('INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$person, $day, $n, mb_substr(trim($name), 0, 120), $ph, mb_substr(trim($city), 0, 80), $cat, $remark, mb_substr(trim($note), 0, 300), $due, 'typed in DailyDesk']);
+    return '';
 }

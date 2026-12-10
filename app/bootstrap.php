@@ -414,6 +414,9 @@ function layout_head(string $title, string $bodyClass = ''): void
         if ($u['role'] === 'employee' && track_has($u)) {
             $my[] = ['track', 'My target', 'target'];
         }
+        if (ct_person_for($u) !== '') {
+            $my[] = ['mycalls', 'My calls', 'users'];
+        }
         if (can_enter_channels($u)) {
             $my[] = ['channels', 'Other sales', 'bag'];
         }

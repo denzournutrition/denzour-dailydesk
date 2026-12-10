@@ -449,7 +449,7 @@ function report_reminders(array $u): array
             $fs = ct_fill_status()[$cp] ?? null;
             if ($fs && $fs['missing']) {
                 $dl = implode(', ', array_map(fn($d) => date('j M', strtotime($d)), $fs['missing']));
-                $out[] = ['Your calling sheet has no calls entered for: ' . $dl . '. Please fill the date heading and the call outcomes.', $fs['sheet']];
+                $out[] = ['You have not entered any calls for: ' . $dl . '. Please add them in My calls (or in your sheet).', url('mycalls')];
             }
         }
     } catch (Throwable $e) { /* never block a page */ }
