@@ -175,12 +175,14 @@ function ct_cur_sql(): string
 /** Which calling-tracker person (if any) is this login? Matches on the first word of the name, either direction. */
 function ct_person_for(array $u): string
 {
-    $w = mb_strtolower(trim(explode(' ', trim((string)($u['name'] ?? '')))[0] ?? ''));
-    if (mb_strlen($w) < 3) { return ''; }
-    foreach (CT_SHEETS as [$label]) {
-        $p = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label));
-        $pl = mb_strtolower($p);
-        if ($pl === $w || strpos($pl, $w) === 0 || strpos($w, $pl) === 0) { return $p; }
+    // Match any word of the login name ("Md Shabik" -> Shabik) against the caller names on the call sheets.
+    foreach (preg_split('/\s+/', mb_strtolower(trim((string)($u['name'] ?? '')))) as $w) {
+        if (mb_strlen($w) < 3) { continue; }
+        foreach (CT_SHEETS as [$label]) {
+            $p = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label));
+            $pl = mb_strtolower($p);
+            if ($pl === $w || strpos($pl, $w) === 0 || strpos($w, $pl) === 0) { return $p; }
+        }
     }
     return '';
 }

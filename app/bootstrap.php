@@ -286,6 +286,7 @@ function can_view_dashboard(?array $u = null): bool
 
 function home_for(array $u): string
 {
+    if ($u['role'] === 'employee' && ct_person_for($u) !== '') { return url('mycalls'); } // callers start on their own calls page
     return $u['role'] === 'ceo' ? url('ceo') : (!files_reports($u) ? url('dashboard') : url('report'));
 }
 
