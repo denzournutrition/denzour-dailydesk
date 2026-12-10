@@ -19,6 +19,10 @@ function pf_migrate(PDO $pdo): void
         invoice_id INTEGER NOT NULL, line INTEGER NOT NULL DEFAULT 0, item TEXT NOT NULL DEFAULT '', flavour TEXT NOT NULL DEFAULT '', hsn TEXT NOT NULL DEFAULT '',
         gst REAL NOT NULL DEFAULT 5, mrp REAL NOT NULL DEFAULT 0, rate REAL NOT NULL DEFAULT 0, qty INTEGER NOT NULL DEFAULT 1)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS pf_pay (invoice_id INTEGER NOT NULL, line INTEGER NOT NULL DEFAULT 0, day TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', amount REAL NOT NULL DEFAULT 0)");
+    $have = array_column($pdo->query('PRAGMA table_info(pf_pay)')->fetchAll(), 'name');
+    foreach (['status' => "TEXT NOT NULL DEFAULT 'pending'", 'shot' => "TEXT NOT NULL DEFAULT ''", 'approved_by' => "TEXT NOT NULL DEFAULT ''", 'approved_at' => "TEXT NOT NULL DEFAULT ''", 'note' => "TEXT NOT NULL DEFAULT ''", 'added_by' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $d) {
+        if (!in_array($c, $have, true)) { $pdo->exec("ALTER TABLE pf_pay ADD COLUMN $c $d"); }
+    }
     $pdo->exec('CREATE INDEX IF NOT EXISTS pf_inv_day ON pf_invoice (day, seller_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS pf_item_i ON pf_item (invoice_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS pf_pay_i ON pf_pay (invoice_id)');
@@ -74,7 +78,7 @@ function pf_load(int $id): ?array
     $st = $pdo->prepare('SELECT * FROM pf_invoice WHERE id = ?'); $st->execute([$id]); $inv = $st->fetch();
     if (!$inv) { return null; }
     $st = $pdo->prepare('SELECT * FROM pf_item WHERE invoice_id = ? ORDER BY line'); $st->execute([$id]); $inv['items'] = $st->fetchAll();
-    $st = $pdo->prepare('SELECT * FROM pf_pay WHERE invoice_id = ? ORDER BY line'); $st->execute([$id]); $inv['pays'] = $st->fetchAll();
+    $st = $pdo->prepare('SELECT rowid AS id, * FROM pf_pay WHERE invoice_id = ? ORDER BY line'); $st->execute([$id]); $inv['pays'] = $st->fetchAll();
     return $inv;
 }
 
@@ -85,22 +89,37 @@ function pf_save(array $in, array $u, int $id = 0): array
     $name = trim((string)($in['cust_name'] ?? '')); $phone = preg_replace('/\D/', '', (string)($in['phone'] ?? ''));
     if ($name === '') { return [0, 'Enter the customer name.']; }
     if (strlen($phone) < 10) { return [0, 'Enter a valid phone number.']; }
-    $items = [];
+    $items = []; $cat = [];
+    foreach (pf_products(false) as $pr) { $cat[mb_strtolower($pr['name'])] = $pr; }
+    $mgr = pf_is_manager($u);
     foreach ((array)($in['item'] ?? []) as $i => $nm) {
         $nm = trim((string)$nm); if ($nm === '') { continue; }
-        $items[] = ['item' => mb_substr($nm, 0, 160), 'flavour' => mb_substr(trim((string)($in['flavour'][$i] ?? '')), 0, 60), 'hsn' => mb_substr(trim((string)($in['hsn'][$i] ?? '')), 0, 20),
-            'gst' => max(0, min(40, (float)($in['gst'][$i] ?? 5))), 'mrp' => max(0, (float)($in['mrp'][$i] ?? 0)), 'rate' => max(0, (float)($in['rate'][$i] ?? 0)), 'qty' => max(1, (int)($in['qty'][$i] ?? 1))];
+        $pr = $cat[mb_strtolower($nm)] ?? null;
+        if (!$pr && !$mgr) { return [0, '"' . mb_substr($nm, 0, 60) . '" is not in the product list. Pick a Denzour product from the list.']; }
+        $mrp = $pr && !$mgr ? (float)$pr['mrp'] : max(0, (float)($in['mrp'][$i] ?? 0)); // only a manager may type a different MRP here
+        if ($pr && $mrp <= 0) { $mrp = (float)$pr['mrp']; }
+        $items[] = ['item' => mb_substr($pr ? $pr['name'] : $nm, 0, 160), 'flavour' => mb_substr(trim((string)($in['flavour'][$i] ?? '')), 0, 60), 'hsn' => mb_substr(trim((string)($in['hsn'][$i] ?? '')) ?: ($pr['hsn'] ?? ''), 0, 20),
+            'gst' => max(0, min(40, (float)($in['gst'][$i] ?? ($pr['gst'] ?? 5)))), 'mrp' => $mrp, 'rate' => max(0, (float)($in['rate'][$i] ?? 0)), 'qty' => max(1, (int)($in['qty'][$i] ?? 1))];
     }
     if (!$items) { return [0, 'Add at least one item.']; }
-    $pays = []; $adv = 0.0;
-    foreach ((array)($in['pay_amount'] ?? []) as $i => $a) {
-        $a = (float)$a; if ($a <= 0) { continue; }
-        $d = (string)($in['pay_day'][$i] ?? ''); if (!valid_date($d)) { $d = today(); }
-        $pays[] = ['day' => $d, 'ref' => mb_substr(trim((string)($in['pay_ref'][$i] ?? '')), 0, 60), 'amount' => $a]; $adv += $a;
-    }
     $state = trim((string)($in['state'] ?? ''));
+    $exist = [];
+    if ($id > 0) { foreach ($pdo->query('SELECT rowid AS id, * FROM pf_pay WHERE invoice_id = ' . (int)$id)->fetchAll() as $r) { $exist[(int)$r['id']] = $r; } }
+    $pays = []; $keep = []; $held = 0.0;
+    foreach ((array)($in['pay'] ?? []) as $i => $row) {
+        $pid = (int)($row['id'] ?? 0);
+        if ($pid && isset($exist[$pid]) && $exist[$pid]['status'] === 'approved') { $keep[$pid] = 1; $held += (float)$exist[$pid]['amount']; continue; } // approved by finance: never changed here
+        $a = (float)($row['amount'] ?? 0); if ($a <= 0) { continue; }
+        $d = (string)($row['day'] ?? ''); if (!valid_date($d)) { $d = today(); }
+        $shot = '';
+        $f = $_FILES['pay_shot'] ?? null;
+        if ($f && isset($f['error'][$i]) && $f['error'][$i] === UPLOAD_ERR_OK) { $shot = pf_save_shot($f['tmp_name'][$i], (int)$f['size'][$i]); if ($shot === null) { return [0, 'Screenshot must be a JPG, PNG or WebP image under 5 MB.']; } }
+        if ($pid && isset($exist[$pid])) { $keep[$pid] = 1; }
+        $pays[] = ['id' => $pid && isset($exist[$pid]) ? $pid : 0, 'day' => $d, 'ref' => mb_substr(trim((string)($row['ref'] ?? '')), 0, 60), 'amount' => $a, 'shot' => $shot];
+    }
+    $adv = $held; foreach ($pays as $p) { $adv += $p['amount']; }
     $c = pf_calc($items, $adv, $state);
-    if ($adv > $c['total'] + 0.01) { return [0, 'Advance is more than the order total.']; }
+    if ($adv > $c['total'] + 0.01) { return [0, 'Payments are more than the order total.']; }
     $sellerId = (int)($in['seller_id'] ?? 0); $sellerName = '';
     if (pf_sees_all($u) && $sellerId > 0) { $st = $pdo->prepare('SELECT id, name FROM users WHERE id = ? AND active = 1'); $st->execute([$sellerId]); if ($r = $st->fetch()) { $sellerName = (string)$r['name']; } else { $sellerId = 0; } }
     if ($sellerId <= 0 || $sellerName === '') { $sellerId = (int)$u['id']; $sellerName = (string)$u['name']; }
@@ -113,7 +132,8 @@ function pf_save(array $in, array $u, int $id = 0): array
     try {
         if ($id > 0) {
             $pdo->prepare('UPDATE pf_invoice SET day=?, seller_id=?, seller=?, cust_name=?, phone=?, email=?, gstin=?, address=?, pin=?, city=?, district=?, state=?, certificate=?, sample=?, notes=?, mrp_total=?, total=?, advance=?, status=?, updated_at=? WHERE id=?')->execute(array_merge($f, [$id]));
-            $pdo->prepare('DELETE FROM pf_item WHERE invoice_id = ?')->execute([$id]); $pdo->prepare('DELETE FROM pf_pay WHERE invoice_id = ?')->execute([$id]);
+            $pdo->prepare('DELETE FROM pf_item WHERE invoice_id = ?')->execute([$id]);
+            foreach ($exist as $eid => $er) { if (!isset($keep[$eid]) && $er['status'] !== 'approved') { $pdo->prepare('DELETE FROM pf_pay WHERE rowid = ?')->execute([$eid]); if ($er['shot'] !== '') { pf_drop_shot($er['shot']); } } }
         } else {
             $no = pf_next_no();
             $pdo->prepare('INSERT INTO pf_invoice (no, placed_at, prepared_by, created_by, day, seller_id, seller, cust_name, phone, email, gstin, address, pin, city, district, state, certificate, sample, notes, mrp_total, total, advance, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -122,17 +142,49 @@ function pf_save(array $in, array $u, int $id = 0): array
         }
         $ii = $pdo->prepare('INSERT INTO pf_item (invoice_id, line, item, flavour, hsn, gst, mrp, rate, qty) VALUES (?,?,?,?,?,?,?,?,?)');
         foreach ($items as $n => $it) { $ii->execute([$id, $n, $it['item'], $it['flavour'], $it['hsn'], $it['gst'], $it['mrp'], $it['rate'], $it['qty']]); }
-        $pp = $pdo->prepare('INSERT INTO pf_pay (invoice_id, line, day, ref, amount) VALUES (?,?,?,?,?)');
-        foreach ($pays as $n => $p) { $pp->execute([$id, $n, $p['day'], $p['ref'], $p['amount']]); }
+        $n0 = (int)$pdo->query('SELECT COALESCE(MAX(line), -1) + 1 FROM pf_pay WHERE invoice_id = ' . (int)$id)->fetchColumn();
+        foreach ($pays as $k => $p) {
+            if ($p['id']) { // edited while still waiting: goes back to finance
+                $old = $exist[$p['id']];
+                if ($p['shot'] !== '' && $old['shot'] !== '') { pf_drop_shot($old['shot']); }
+                $pdo->prepare("UPDATE pf_pay SET day=?, ref=?, amount=?, shot=?, status='pending', note='' WHERE rowid=?")->execute([$p['day'], $p['ref'], $p['amount'], $p['shot'] !== '' ? $p['shot'] : $old['shot'], $p['id']]);
+            } else {
+                $pdo->prepare("INSERT INTO pf_pay (invoice_id, line, day, ref, amount, status, shot, added_by) VALUES (?,?,?,?,?, 'pending', ?, ?)")->execute([$id, $n0 + $k, $p['day'], $p['ref'], $p['amount'], $p['shot'], (int)$u['id']]);
+            }
+        }
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); return [0, 'Could not save: ' . $e->getMessage()]; }
     return [$id, ''];
 }
 
-/** Sales per seller for a date range (cancelled and RTO proformas are left out). */
+/** Stores a payment screenshot (JPG/PNG/WebP, max 5 MB) outside the web root's public files. Returns the file name, or null if not acceptable. */
+function pf_save_shot(string $tmp, int $size): ?string
+{
+    $info = $size > 0 && $size <= 5 * 1024 * 1024 ? @getimagesize($tmp) : false;
+    $ext = $info ? [IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_WEBP => 'webp'][$info[2]] ?? null : null;
+    if (!$ext) { return null; }
+    $dir = dirname(__DIR__) . '/data/uploads/pay';
+    if (!is_dir($dir)) { @mkdir($dir, 0750, true); }
+    $name = bin2hex(random_bytes(10)) . '.' . $ext;
+    return move_uploaded_file($tmp, $dir . '/' . $name) ? $name : null;
+}
+function pf_drop_shot(string $name): void { if (preg_match('/^[a-f0-9]{20}\.(png|jpg|webp)$/', $name)) { @unlink(dirname(__DIR__) . '/data/uploads/pay/' . $name); } }
+
+/** Approved / waiting / rejected payment totals of one loaded proforma. */
+function pf_pay_sums(array $inv): array
+{
+    $t = ['approved' => 0.0, 'pending' => 0.0, 'rejected' => 0.0];
+    foreach ($inv['pays'] as $p) { $t[$p['status']] = ($t[$p['status']] ?? 0) + (float)$p['amount']; }
+    return $t;
+}
+
+/** Sales per seller for a date range (cancelled and RTO proformas are left out).
+ *  rev = booked proforma value, appr = advance/payments approved by finance, pend = waiting for finance. */
 function pf_sales(string $from, string $to, ?int $sellerId = null): array
 {
-    $sql = "SELECT seller_id, seller, COUNT(*) n, SUM(total) rev, SUM(advance) adv FROM pf_invoice WHERE status = 'active' AND day BETWEEN ? AND ?" . ($sellerId ? ' AND seller_id = ' . (int)$sellerId : '') . ' GROUP BY seller_id, seller ORDER BY rev DESC';
+    $sum = fn(string $st) => "COALESCE(SUM((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = '$st')), 0)";
+    $sql = "SELECT i.seller_id, i.seller, COUNT(*) n, SUM(i.total) rev, SUM(i.advance) adv, " . $sum('approved') . ' appr, ' . $sum('pending') . " pend
+        FROM pf_invoice i WHERE i.status = 'active' AND i.day BETWEEN ? AND ?" . ($sellerId ? ' AND i.seller_id = ' . (int)$sellerId : '') . ' GROUP BY i.seller_id, i.seller ORDER BY rev DESC';
     $st = db()->prepare($sql); $st->execute([$from, $to]);
     return $st->fetchAll();
 }
@@ -140,6 +192,8 @@ function pf_sales(string $from, string $to, ?int $sellerId = null): array
 function pf_pdf(array $inv): string
 {
     $pdf = new MiniPdf(); $M = 40.0; $W = MiniPdf::W - 2 * $M; $O = [242, 140, 30]; $G = [60, 60, 60];
+    $inv['pays'] = array_values(array_filter($inv['pays'], fn($p) => ($p['status'] ?? 'approved') === 'approved')); // the customer's PDF shows only payments finance has approved
+    $inv['advance'] = array_sum(array_column($inv['pays'], 'amount'));
     $c = pf_calc($inv['items'], (float)$inv['advance'], (string)$inv['state']);
     $logo = dirname(__DIR__) . '/assets/logo-light.png';
     $pdf->text($M, 52, $inv['no'], 10, true);

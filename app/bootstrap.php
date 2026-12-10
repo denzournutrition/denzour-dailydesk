@@ -10,6 +10,7 @@ require __DIR__ . '/attendance.php';
 require __DIR__ . '/ecom.php';
 require __DIR__ . '/pdf.php';
 require __DIR__ . '/proforma.php';
+require __DIR__ . '/pfcatalog.php';
 require __DIR__ . '/gsync.php';
 require __DIR__ . '/track.php';
 require __DIR__ . '/routine.php';
@@ -173,6 +174,7 @@ function migrate(PDO $pdo): void
     kb_migrate($pdo);
     perf_migrate($pdo);
     att_migrate($pdo);
+    pfc_migrate($pdo);
 }
 
 /* ---------- routing helpers ---------- */
@@ -429,6 +431,8 @@ function layout_head(string $title, string $bodyClass = ''): void
             $cb = is_sales($u) || !empty($u['sales_access']) ? count(sales_callbacks((int)$u['id'])) : 0;
             $desks[] = ['salesdesk', 'Sales desk', 'upload', $cb];
         }
+        if (pf_is_finance($u)) { $desks[] = ['pfapprove', 'Payment approval', 'check', pf_pending_count()]; }
+        if (pf_is_manager($u)) { $desks[] = ['pfproducts', 'Products & MRP', 'bag']; }
         if (can_ecom_desk($u)) {
             $desks[] = ['ecomdesk', 'E-commerce desk', 'bag'];
         }

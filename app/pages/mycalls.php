@@ -55,7 +55,7 @@ layout_head('My calls');
   <?= $kpi('Interested', (string)$st['interested'], 'on this day') ?>
   <?= $kpi('Orders confirmed', (string)$st['orders'], 'on this day') ?>
   <?= $kpi('Calls this month', (string)$mCalls, ((int)($mc['deal'] ?? 0)) . ' orders') ?>
-  <?= $isAdmin ? '' : $kpi('My sale this month', 'Rs. ' . pf_num((float)($sale['rev'] ?? 0)), (int)($sale['n'] ?? 0) . ' proformas') ?>
+  <?= $isAdmin ? '' : $kpi('My sale this month', 'Rs. ' . pf_num((float)($sale['rev'] ?? 0)), (int)($sale['n'] ?? 0) . ' proformas · Rs. ' . pf_num((float)($sale['appr'] ?? 0)) . ' approved') ?>
   <?= $kpi('Calls due now', (string)count($due), 'call-backs and follow-ups') ?>
 </div>
 
