@@ -29,7 +29,8 @@ if ($idp === 'new' || ctype_digit($idp)) {
     $inv = null;
     if (ctype_digit($idp)) { $inv = pf_load((int)$idp); if (!$inv || (!$all && (int)$inv['seller_id'] !== (int)$me['id'] && (int)$inv['created_by'] !== (int)$me['id'])) { flash('error', 'Proforma not found.'); redirect(url('proforma')); } }
     $old = $_SESSION['pf_old'] ?? null; unset($_SESSION['pf_old']);
-    $v = fn(string $k, string $d = '') => $old ? (string)($old[$k] ?? $d) : ($inv ? (string)($inv[$k] ?? $d) : $d);
+    $pre = ['cust_name' => (string)($_GET['name'] ?? ''), 'phone' => (string)($_GET['phone'] ?? ''), 'city' => (string)($_GET['city'] ?? '')];
+    $v = fn(string $k, string $d = '') => $old ? (string)($old[$k] ?? $d) : ($inv ? (string)($inv[$k] ?? $d) : ($pre[$k] ?? $d));
     $items = $old ? array_map(null, (array)($old['item'] ?? []), (array)($old['flavour'] ?? []), (array)($old['hsn'] ?? []), (array)($old['gst'] ?? []), (array)($old['mrp'] ?? []), (array)($old['rate'] ?? []), (array)($old['qty'] ?? []))
         : ($inv ? array_map(fn($r) => [$r['item'], $r['flavour'], $r['hsn'], $r['gst'], $r['mrp'], $r['rate'], $r['qty']], $inv['items']) : [['', '', '', 5, 0, 0, 1]]);
     $pays = $inv ? $inv['pays'] : [];
