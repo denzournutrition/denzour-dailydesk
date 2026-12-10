@@ -38,7 +38,7 @@ layout_head('Calling tracker');
   <div class="pagehead__r"><?php foreach (array_merge(['all'], $people) as $pp): ?><a class="btn btn--sm <?= $pp === $who ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $pp] + array_diff_key($keep, ['who' => 1]))) ?>"><?= $pp === 'all' ? 'Whole team' : h($pp) ?></a> <?php endforeach; ?></div>
 </div>
 <?php if (!$people): ?>
-<section class="card"><p class="muted">No calls read yet. The calling sheets are linked under Admin, Google Sheets ("Calling · Tanya", "Calling · Bivakar", "Calling · Shabik" and so on) and are read every 5 minutes. Press Sync now there to read them immediately. Each sheet must be shared as "Anyone with the link: Viewer".</p>
+<section class="card"><p class="muted">No calls entered yet. Callers enter their calls in their own dashboard (My calls).</p>
 <?php foreach ($meta as $m): if (!$m['last_ok'] && $m['last_msg'] !== ''): ?><p class="tiny"><?= h($m['label']) ?>: <?= h($m['last_msg']) ?></p><?php endif; endforeach; ?></section>
 <?php layout_foot(); return; endif;
 foreach ($meta as $m): if (!$m['last_ok'] && $m['last_msg'] !== ''): ?><p class="tiny" style="color:var(--bad,#c0392b)"><?= h($m['label']) ?>: <?= h($m['last_msg']) ?></p><?php endif; endforeach;
@@ -74,13 +74,12 @@ $queue = (int)$q("SELECT COUNT(*) n FROM ($cur) c WHERE $pw AND c.cat = 'todo'")
 
 <?php if ($tabNow === 'overview'): ?>
 <?php $fill = ct_fill_status(); $notOk = array_filter($fill, fn($f) => !$f['ok']); ?>
-<section class="card"><div class="card__h"><h2>Sheet filled?</h2><span class="muted tiny"><?= count($notOk) ? count($notOk) . ' of ' . count($fill) . ' callers have missing days' : 'Everyone is up to date' ?> · last 7 days, working days only</span></div>
-  <div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th>Today</th><th>Last day with calls</th><th>Days with no calls</th><th></th></tr></thead><tbody>
+<section class="card"><div class="card__h"><h2>Calls filled?</h2><span class="muted tiny"><?= count($notOk) ? count($notOk) . ' of ' . count($fill) . ' callers have missing days' : 'Everyone is up to date' ?> · last 7 days, working days only</span></div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th>Today</th><th>Last day with calls</th><th>Days with no calls</th></tr></thead><tbody>
   <?php foreach ($fill as $f): ?><tr><td><strong><a href="<?= h(url('calldash', ['t' => 'overview', 'who' => $f['person']])) ?>"><?= h($f['person']) ?></a></strong></td>
     <td><?= $f['today'] > 0 ? '<span class="chip">' . $f['today'] . ' calls</span>' : '<span class="chip chip--warn">Not filled</span>' ?></td>
     <td><?= $f['last'] !== '' ? h(fmt_date($f['last'])) : 'Never' ?></td>
-    <td><?= $f['missing'] ? '<span style="color:var(--bad,#c0392b)">' . h(implode(', ', array_map(fn($d) => date('D j M', strtotime($d)), $f['missing']))) . '</span>' : '<span class="muted">None</span>' ?></td>
-    <td class="tiny"><a href="<?= h($f['sheet']) ?>" target="_blank" rel="noopener">Open sheet</a></td></tr><?php endforeach; ?></tbody></table></div>
+    <td><?= $f['missing'] ? '<span style="color:var(--bad,#c0392b)">' . h(implode(', ', array_map(fn($d) => date('D j M', strtotime($d)), $f['missing']))) . '</span>' : '<span class="muted">None</span>' ?></td></tr><?php endforeach; ?></tbody></table></div>
   <p class="muted tiny" style="margin-top:8px">Each caller also sees a reminder at the top of their own dashboard until the missing days are filled. Today counts after 11:00 am.</p></section>
 
 <div class="kpis kpis--4">

@@ -11,7 +11,7 @@ if ($person === '') {
     echo '<div class="card"><h1>Not allowed</h1><p class="muted">My calls is for the offline calling team.</p><p><a class="btn" href="' . h(home_for($me)) . '">Back</a></p></div>';
     layout_foot(); exit;
 }
-$tab = in_array($_GET['tab'] ?? '', ['call', 'search'], true) ? (string)$_GET['tab'] : 'today';
+$tab = in_array($_GET['tab'] ?? '', ['call', 'search', 'sheet'], true) ? (string)$_GET['tab'] : 'today';
 $day = valid_date($_GET['d'] ?? '') && $_GET['d'] <= $today && $_GET['d'] >= add_days($today, -14) ? (string)$_GET['d'] : $today;
 $who = $isAdmin ? $person : null;
 $self = url('mycalls', array_filter(['tab' => $tab !== 'today' ? $tab : null, 'q' => $tab === 'search' ? (string)($_GET['q'] ?? '') : null, 'd' => $day !== $today ? $day : null, 'who' => $who]));
@@ -24,6 +24,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = ct_app_save($person, (string)($_POST['day'] ?? $day), (string)($_POST['name'] ?? ''), (string)($_POST['phone'] ?? ''), (string)($_POST['city'] ?? ''), (string)($_POST['remark'] ?? ''), (string)($_POST['note'] ?? ''), (string)($_POST['due'] ?? ''));
         flash($err === '' ? 'ok' : 'error', $err === '' ? 'Call saved.' . (isset($_POST['next']) ? ' Next lead is ready.' : '') : $err);
         if ($err !== '' && isset($_POST['next'])) { redirect(url('mycalls', array_filter(['tab' => 'call', 'lead' => (string)($_POST['phone'] ?? ''), 'who' => $who]))); }
+    } elseif ($act === 'sheet') {
+        $sd = valid_date((string)($_POST['day'] ?? '')) && $_POST['day'] <= $today && $_POST['day'] >= add_days($today, -14) ? (string)$_POST['day'] : $today;
+        $f = fn(string $k, int $i) => trim((string)(((array)($_POST[$k] ?? []))[$i] ?? ''));
+        $okc = 0; $okl = 0; $bad = [];
+        foreach (array_keys((array)($_POST['phone'] ?? [])) as $i) {
+            $ph = $f('phone', $i); $rm = $f('remark', $i);
+            if ($ph === '' && $f('name', $i) === '' && $rm === '') { continue; }
+            if ($rm !== '') {
+                $err = ct_app_save($person, $sd, $f('name', $i), $ph, $f('city', $i), $rm, $f('note', $i), $f('due', $i));
+                if ($err === '') { $okc++; } else { $bad[] = 'Row ' . ($i + 1) . ': ' . $err; }
+            } else {
+                $p10 = ct_phone($ph);
+                if ($p10 === '') { $bad[] = 'Row ' . ($i + 1) . ': enter a valid 10-digit phone number.'; continue; }
+                $ex = $pdo->prepare('SELECT 1 FROM ct_call WHERE phone = ?'); $ex->execute([$p10]);
+                if ($ex->fetchColumn()) { $bad[] = 'Row ' . ($i + 1) . ': ' . $p10 . ' is already in the system (add a remark to log a call).'; continue; }
+                $n = (int)$pdo->query("SELECT COALESCE(MAX(rown), 999999) FROM ct_call WHERE person = " . $pdo->quote($person) . " AND rown >= 1000000")->fetchColumn() + 1;
+                $pdo->prepare("INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint) VALUES (?, '', ?, ?, ?, ?, 'todo', '', '', '', 'added in sheet')")->execute([$person, $n, mb_substr($f('name', $i), 0, 120), $p10, mb_substr($f('city', $i), 0, 80)]); $okl++;
+            }
+        }
+        flash($bad ? 'error' : 'ok', ($okc ? $okc . ' calls saved. ' : '') . ($okl ? $okl . ' numbers added to call later. ' : '') . implode(' ', array_slice($bad, 0, 5)));
+        redirect(url('mycalls', array_filter(['d' => $sd !== $today ? $sd : null, 'tab' => $bad ? 'sheet' : null, 'who' => $who])));
     } elseif ($act === 'dnc') {
         $ph = ct_phone((string)($_POST['phone'] ?? ''));
         if ($ph !== '') { $pdo->prepare('INSERT OR REPLACE INTO ct_dnc (phone, reason, by_name, at) VALUES (?,?,?,?)')->execute([$ph, mb_substr(trim((string)($_POST['reason'] ?? 'Asked not to be called')), 0, 120), (string)$me['name'], date('Y-m-d H:i:s')]); flash('ok', 'Marked do-not-call. It will not come up again.'); }
@@ -75,10 +96,10 @@ layout_head('My calls');
 .cd-pb{height:6px;border-radius:99px;background:var(--hv);overflow:hidden;margin:6px 0}.cd-pb i{display:block;height:100%;background:var(--bl)}
 </style>
 <div class="cd">
-<div class="cd-top"><h1><?= $tab === 'call' ? 'Call mode' : ($tab === 'search' ? 'Search leads' : 'Today') ?></h1><span class="muted"><?= h(date('l, F j', strtotime($today))) ?> · <?= h($person) ?></span>
+<div class="cd-top"><h1><?= $tab === 'call' ? 'Call mode' : ($tab === 'search' ? 'Search leads' : ($tab === 'sheet' ? 'Daily call sheet' : 'Today')) ?></h1><span class="muted"><?= h(date('l, F j', strtotime($today))) ?> · <?= h($person) ?></span>
   <div class="cd-seg"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['who' => $who]))) ?>">Today</a><a class="<?= $tab === 'call' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Call mode</a><a class="<?= $tab === 'search' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'search', 'who' => $who]))) ?>">Search</a></div>
   <div class="r"><?php if ($isAdmin): foreach (ct_callers() as $pp): ?><a class="cd-btn" style="<?= $pp === $person ? 'background:#EEF3FE' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => $tab !== 'today' ? $tab : null, 'who' => $pp]))) ?>"><?= h($pp) ?></a><?php endforeach; endif; ?>
-  <a class="cd-btn" href="<?= h(url('leads')) ?>">Upload leads</a><a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
+  <a class="cd-btn" href="<?= h(url('mycalls', array_filter(['tab' => 'sheet', 'who' => $who]))) ?>">Daily call sheet</a><a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
 <div class="cd-strip">
   <?= $kpi('Calls today', (string)$st['calls'], $st['picked'] . ' picked up') ?><?= $kpi('Interested', (string)$st['interested']) ?><?= $kpi('Orders pending', (string)$pending, 'order or payment pending') ?>
   <?= $kpi('Orders today', (string)$st['orders']) ?><?= $kpi('Calls this month', (string)array_sum($mc), ((int)($mc['deal'] ?? 0)) . ' orders') ?>
@@ -86,6 +107,7 @@ layout_head('My calls');
 <?php
 if ($tab === 'call') { require __DIR__ . '/mycalls_call.php'; }
 elseif ($tab === 'search') { require __DIR__ . '/mycalls_search.php'; }
+elseif ($tab === 'sheet') { require __DIR__ . '/mycalls_sheet.php'; }
 else { require __DIR__ . '/mycalls_today.php'; }
 ?>
 </div>

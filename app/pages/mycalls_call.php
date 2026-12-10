@@ -12,7 +12,7 @@ $leadUrl = fn(array $r) => url('mycalls', array_filter(['tab' => 'call', 'lead' 
 ?>
 <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
  <div class="cd-q"><div style="padding:10px 14px;border-bottom:1px solid var(--ln);font-size:12.5px;color:var(--mu)"><b style="color:#16181D"><?= count($queue) ?> due</b> · <?= count($fresh) ?> new to call</div>
-  <?php if (!$all): ?><div class="cd-row muted">Nothing in the queue. <a href="<?= h(url('leads')) ?>">Upload new leads</a> to keep calling.</div><?php endif; ?>
+  <?php if (!$all): ?><div class="cd-row muted">Nothing in the queue. <a href="<?= h(url('mycalls', array_filter(['tab' => 'sheet', 'who' => $who]))) ?>">Add new numbers in the Daily call sheet</a> to keep calling.</div><?php endif; ?>
   <?php foreach ($all as $r): ?><a class="cd-qi <?= $lead && $r['phone'] === $lead['phone'] ? 'sel' : '' ?>" href="<?= h($leadUrl($r)) ?>"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-weight:500"><?= h($r['name'] !== '' ? $r['name'] : $r['phone']) ?></b>
     <?php if ($r['cat'] === 'todo'): ?><span class="cd-ch">New</span><?php elseif ($r['due'] < $today): ?><span class="cd-ch bad">Overdue <?= (int)round((strtotime($today) - strtotime($r['due'])) / 86400) ?>d</span><?php else: ?><span class="cd-ch warn">Today</span><?php endif; ?></div><small><?= h($r['city'] !== '' ? $r['city'] : $r['phone']) ?></small></a><?php endforeach; ?></div>
 

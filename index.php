@@ -39,7 +39,6 @@ $routes = [
     'mycalls'   => ['file' => 'mycalls',   'roles' => ['employee', 'admin', 'ceo'], 'auth' => true],
     'ctdaily'   => ['file' => 'ctdaily',   'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'ctsetup'   => ['file' => 'ctsetup',   'roles' => ['admin', 'ceo'], 'auth' => true],
-    'leads'     => ['file' => 'leads',     'roles' => ['employee', 'admin', 'ceo'], 'auth' => true],
     'attendance'=> ['file' => 'attendance','roles' => ['employee'],                   'auth' => true],
     'attboard'  => ['file' => 'attboard',  'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'exports'   => ['file' => 'exports',   'roles' => null, 'cap' => 'dashboard', 'auth' => true],

@@ -28,16 +28,10 @@ function ct_migrate(PDO $pdo): void
     $pdo->exec("CREATE TABLE IF NOT EXISTS ct_dnc (phone TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '')");
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_p ON ct_call (person, phone, cat, day, rown)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_d ON ct_call (person, day)');
-    try {
-        if (!$pdo->query("SELECT 1 FROM settings WHERE k = 'seed_call_sheets_v2'")->fetchColumn()) {
-            foreach (CT_SHEETS as [$label, $id]) {
-                $has = $pdo->prepare('SELECT 1 FROM gsync_links WHERE sheet_id = ?'); $has->execute([$id]);
-                if (!$has->fetchColumn()) {
-                    $pdo->prepare('INSERT INTO gsync_links (label, kind, user_id, sheet_id, url, every_min, created_at, month) VALUES (?,?,?,?,?,?,?,?)')
-                        ->execute([$label, 'calltrack', 0, $id, 'https://docs.google.com/spreadsheets/d/' . $id . '/edit', 5, date('Y-m-d H:i:s'), '']);
-                }
-            }
-            $pdo->exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('seed_call_sheets_v2', '1')");
+    try { // the Google Sheets are retired: calls are entered in DailyDesk now. Past calls already read stay.
+        if (!$pdo->query("SELECT 1 FROM settings WHERE k = 'ct_sheets_retired'")->fetchColumn()) {
+            $pdo->exec("DELETE FROM gsync_links WHERE kind = 'calltrack'");
+            $pdo->exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('ct_sheets_retired', '1')");
         }
     } catch (Throwable $e) { /* never block start-up */ }
 }
@@ -245,7 +239,7 @@ function ct_fill_status(): array
             if ($d === $today && !$after) { continue; }
             $missing[] = $d;
         }
-        $out[$p] = ['person' => $p, 'sheet' => $sid !== '' ? 'https://docs.google.com/spreadsheets/d/' . $sid . '/edit' : '', 'last' => $last, 'today' => (int)($have[$today] ?? 0), 'missing' => $missing, 'ok' => !$missing];
+        $out[$p] = ['person' => $p, 'sheet' => '', 'last' => $last, 'today' => (int)($have[$today] ?? 0), 'missing' => $missing, 'ok' => !$missing];
     }
     return $out;
 }

@@ -425,13 +425,11 @@ function layout_head(string $title, string $bodyClass = ''): void
         }
         if (ct_person_for($u) !== '') {
             $my[] = ['mycalls', 'My calls', 'users'];
-            $my[] = ['leads', 'Upload leads', 'upload'];
             $my[] = ['proforma', 'Proformas', 'list'];
             $my[] = ['pfreport', 'My sales reports', 'trend'];
         }
         if (in_array($u['role'], ['admin', 'ceo'], true) && ct_person_for($u) === '') {
             $my[] = ['mycalls', 'Calling team desk', 'users'];
-            $my[] = ['leads', 'Upload leads', 'upload'];
             $my[] = ['ctsetup', 'Calling setup', 'target'];
         }
         if (can_enter_channels($u)) {
