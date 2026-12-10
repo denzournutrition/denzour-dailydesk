@@ -25,6 +25,7 @@ function ct_migrate(PDO $pdo): void
         city TEXT NOT NULL DEFAULT '', cat TEXT NOT NULL DEFAULT 'todo', disp TEXT NOT NULL DEFAULT '', remark TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '')");
     $pdo->exec("CREATE TABLE IF NOT EXISTS ct_daily (person TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, picked INTEGER NOT NULL DEFAULT 0, interested INTEGER NOT NULL DEFAULT 0,
         orders INTEGER NOT NULL DEFAULT 0, revenue REAL NOT NULL DEFAULT 0, due_total INTEGER NOT NULL DEFAULT 0, due_done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (person, day))");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ct_dnc (phone TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '')");
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_p ON ct_call (person, phone, cat, day, rown)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_d ON ct_call (person, day)');
     try {
@@ -298,4 +299,47 @@ function ct_daily_numbers(string $person, string $day, ?int $userId = null): arr
     if ($r = $q->fetch()) { return ['calls' => (int)$r['calls'], 'picked' => (int)$r['picked'], 'interested' => (int)$r['interested'], 'orders' => (int)$r['orders'], 'revenue' => (float)$r['revenue'], 'due_total' => (int)$r['due_total'], 'due_done' => (int)$r['due_done'], 'note' => (string)$r['note'], 'saved' => true, 'auto' => $auto]; }
     $auto['auto'] = $auto;
     return $auto;
+}
+
+
+/* ---------- calling-CRM extras: targets, WhatsApp templates, call script, do-not-call, leaderboard ---------- */
+const CT_WA_DEFAULT = "Intro|Hello {name}, this is {me} from Denzour Nutrition. We supply protein, pre-workout and sports nutrition to gyms and supplement stores. Can I share our catalogue and dealer rates?\nCatalogue|Hi {name}, sharing the Denzour Nutrition product catalogue with dealer prices. Please check and tell me which products you would like to start with.\nFollow-up|Hi {name}, following up on our call. Do you want me to send the proforma invoice for your order?\nThanks|Thank you {name}! Your order is noted. I will share the payment details shortly.";
+const CT_SCRIPT_DEFAULT = "1. Greet: Namaste, I am {me} from Denzour Nutrition.\n2. Ask: Do you sell or use protein and sports supplements at your gym/store?\n3. Pitch: Authentic, FSSAI approved, good margins, fast delivery, partial COD available.\n4. Ask for the order: Which products do you want to start with? I can send a proforma right now.\n5. Close: Confirm the follow-up date and send details on WhatsApp.";
+
+function ct_targets(): array
+{
+    $j = json_decode(setting('ct_targets'), true);
+    return is_array($j) ? $j : [];
+}
+/** Daily targets for one caller: [calls, orders, revenue]; 0 = no target. Falls back to the "*" row, then to 50 calls. */
+function ct_target_for(string $person): array
+{
+    $t = ct_targets(); $r = $t[$person] ?? null;
+    if (!$r || ((float)($r['calls'] ?? 0) + (float)($r['orders'] ?? 0) + (float)($r['revenue'] ?? 0)) <= 0) { $r = $t['*'] ?? ['calls' => 50, 'orders' => 0, 'revenue' => 0]; }
+    return ['calls' => (int)($r['calls'] ?? 0), 'orders' => (int)($r['orders'] ?? 0), 'revenue' => (float)($r['revenue'] ?? 0)];
+}
+function ct_wa_templates(): array
+{
+    $o = [];
+    foreach (preg_split('/\R/', trim(setting('ct_wa', CT_WA_DEFAULT))) as $l) { if (strpos($l, '|') !== false) { [$a, $b] = array_map('trim', explode('|', $l, 2)); if ($a !== '' && $b !== '') { $o[] = [$a, $b]; } } }
+    return $o;
+}
+function ct_script(): string { return setting('ct_script', CT_SCRIPT_DEFAULT); }
+function ct_fill_text(string $t, string $name, string $me): string { return str_replace(['{name}', '{me}'], [trim($name) !== '' ? trim($name) : 'sir', $me], $t); }
+function ct_dnc_has(string $phone): bool { $q = db()->prepare('SELECT 1 FROM ct_dnc WHERE phone = ?'); $q->execute([$phone]); return (bool)$q->fetchColumn(); }
+
+/** This month's board: every caller's calls, interested, orders and proforma revenue. */
+function ct_month_board(string $from, string $to): array
+{
+    $pdo = db(); $uid = [];
+    foreach ($pdo->query('SELECT * FROM users WHERE active = 1')->fetchAll() as $u) { $p = ct_person_for($u); if ($p !== '' && !isset($uid[$p])) { $uid[$p] = (int)$u['id']; } }
+    $rows = [];
+    foreach (ct_callers() as $c) {
+        $q = $pdo->prepare("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day BETWEEN ? AND ? AND cat != 'todo' GROUP BY cat"); $q->execute([$c, $from, $to]);
+        $k = array_fill_keys(array_keys(CT_CATS), 0); foreach ($q->fetchAll() as $r) { $k[$r['cat']] = (int)$r['n']; }
+        $rev = 0.0; if (isset($uid[$c])) { foreach (pf_sales($from, $to, $uid[$c]) as $r) { $rev += (float)$r['rev']; } }
+        $rows[] = ['person' => $c, 'calls' => array_sum($k), 'interested' => $k['deal'] + $k['hot'] + $k['connected'], 'orders' => $k['deal'], 'revenue' => $rev];
+    }
+    usort($rows, fn($a, $b) => [$b['revenue'], $b['orders'], $b['calls']] <=> [$a['revenue'], $a['orders'], $a['calls']]);
+    return $rows;
 }

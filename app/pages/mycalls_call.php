@@ -29,6 +29,9 @@ $leadUrl = fn(array $r) => url('mycalls', array_filter(['tab' => 'call', 'lead' 
     <span class="cd-lb">LAST TOUCHES</span>
     <?php if (!$touch): ?><div class="muted" style="font-size:12.5px">No calls yet.</div><?php endif; ?>
     <?php foreach ($touch as $t): ?><div style="font-size:12.5px;color:var(--mu);padding:2px 0"><b style="color:#16181D;font-weight:500"><?= h($lbl($t)) ?></b><?= $t['remark'] !== '' ? ' · ' . h(mb_substr($t['remark'], 0, 80)) : '' ?> · <?= h(fmt_date($t['day'])) ?></div><?php endforeach; ?>
+    <?php $mn = trim(preg_replace('/^(md|mr|ms)\.?\s+/i', '', (string)$me['name'])); $tpl = ct_wa_templates(); ?>
+    <?php if ($tpl): ?><span class="cd-lb">SEND ON WHATSAPP</span><div class="cd-rem"><?php foreach ($tpl as [$tl, $tt]): ?><a class="cd-ch" style="padding:3px 10px;text-decoration:none;border:1px solid var(--ln)" target="_blank" rel="noopener" href="<?= h($wa($ph) . '?text=' . rawurlencode(ct_fill_text($tt, $lead['name'], $mn))) ?>"><?= h($tl) ?></a><?php endforeach; ?></div><?php endif; ?>
+    <details style="margin-top:14px"><summary class="cd-lb" style="cursor:pointer;display:inline-block">CALL SCRIPT</summary><div style="white-space:pre-wrap;font-size:13px;background:var(--hv);border-radius:6px;padding:10px 12px"><?= h(ct_fill_text(ct_script(), $lead['name'], $mn)) ?></div></details>
     <span class="cd-lb">HOW DID THE CALL GO? (PICK ONE)</span>
     <div class="cd-rem"><?php foreach (array_keys(CT_REMARKS) as $r): ?><label><input type="radio" name="remark" value="<?= h($r) ?>" required><span><?= h($r) ?></span></label><?php endforeach; ?></div>
     <span class="cd-lb">NOTE</span><textarea class="cd-in" name="note" rows="2" maxlength="300" placeholder="What did they say?"></textarea>
@@ -40,6 +43,7 @@ $leadUrl = fn(array $r) => url('mycalls', array_filter(['tab' => 'call', 'lead' 
    </div>
    <div class="cd-foot"><a class="cd-btn" style="border-color:transparent" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'lead' => $all[array_search($lead['phone'], array_column($all, 'phone')) + 1]['phone'] ?? null, 'who' => $who]))) ?>">Skip</a><button class="cd-btn p" style="height:38px;padding:0 18px" type="submit">Log call &amp; next</button></div>
   </form>
+  <form method="post" action="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>" style="padding:0 24px 14px" onsubmit="return confirm('Never call this number again?')"><?= csrf_field() ?><input type="hidden" name="action" value="dnc"><input type="hidden" name="phone" value="<?= h($ph) ?>"><button class="cd-btn" style="height:28px;color:var(--bd)">Mark do-not-call</button></form>
   <script>(function(){var f=document.getElementById('cm'),due=document.getElementById('due'),dd=document.getElementById('duedate');
    f.addEventListener('change',function(e){if(e.target.name==='due_pick'){if(e.target.value==='date'){dd.style.display='';due.value=dd.value;}else{dd.style.display='none';due.value=e.target.value;}}if(e.target===dd){due.value=dd.value;}});})();</script>
  <?php endif; ?></div>

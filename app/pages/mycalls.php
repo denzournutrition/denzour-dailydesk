@@ -11,10 +11,10 @@ if ($person === '') {
     echo '<div class="card"><h1>Not allowed</h1><p class="muted">My calls is for the offline calling team.</p><p><a class="btn" href="' . h(home_for($me)) . '">Back</a></p></div>';
     layout_foot(); exit;
 }
-$tab = ($_GET['tab'] ?? '') === 'call' ? 'call' : 'today';
+$tab = in_array($_GET['tab'] ?? '', ['call', 'search'], true) ? (string)$_GET['tab'] : 'today';
 $day = valid_date($_GET['d'] ?? '') && $_GET['d'] <= $today && $_GET['d'] >= add_days($today, -14) ? (string)$_GET['d'] : $today;
 $who = $isAdmin ? $person : null;
-$self = url('mycalls', array_filter(['tab' => $tab === 'call' ? 'call' : null, 'd' => $day !== $today ? $day : null, 'who' => $who]));
+$self = url('mycalls', array_filter(['tab' => $tab !== 'today' ? $tab : null, 'q' => $tab === 'search' ? (string)($_GET['q'] ?? '') : null, 'd' => $day !== $today ? $day : null, 'who' => $who]));
 $q = function (string $sql, array $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -24,6 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = ct_app_save($person, (string)($_POST['day'] ?? $day), (string)($_POST['name'] ?? ''), (string)($_POST['phone'] ?? ''), (string)($_POST['city'] ?? ''), (string)($_POST['remark'] ?? ''), (string)($_POST['note'] ?? ''), (string)($_POST['due'] ?? ''));
         flash($err === '' ? 'ok' : 'error', $err === '' ? 'Call saved.' . (isset($_POST['next']) ? ' Next lead is ready.' : '') : $err);
         if ($err !== '' && isset($_POST['next'])) { redirect(url('mycalls', array_filter(['tab' => 'call', 'lead' => (string)($_POST['phone'] ?? ''), 'who' => $who]))); }
+    } elseif ($act === 'dnc') {
+        $ph = ct_phone((string)($_POST['phone'] ?? ''));
+        if ($ph !== '') { $pdo->prepare('INSERT OR REPLACE INTO ct_dnc (phone, reason, by_name, at) VALUES (?,?,?,?)')->execute([$ph, mb_substr(trim((string)($_POST['reason'] ?? 'Asked not to be called')), 0, 120), (string)$me['name'], date('Y-m-d H:i:s')]); flash('ok', 'Marked do-not-call. It will not come up again.'); }
+        redirect(url('mycalls', array_filter(['tab' => 'call', 'who' => $who])));
     } elseif ($act === 'del') {
         $pdo->prepare('DELETE FROM ct_call WHERE person = ? AND rown = ? AND rown >= 1000000')->execute([$person, (int)($_POST['rown'] ?? 0)]);
         flash('ok', 'Call removed.');
@@ -36,7 +40,7 @@ $st = ct_day_stats($person, $today);
 $mFrom = substr($today, 0, 7) . '-01';
 $mc = array_column($q("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day >= ? AND day <= ? AND cat != 'todo' GROUP BY cat", [$person, $mFrom, $today]), 'n', 'cat');
 $cur = ct_cur_sql();
-$open = "x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal')";
+$open = "x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal') AND x.phone NOT IN (SELECT phone FROM ct_dnc)";
 $overdue = $q("SELECT * FROM ($cur) x WHERE $open AND x.due != '' AND x.due < ? ORDER BY x.due DESC, x.day DESC LIMIT 40", [$person, $today]); // newest first; the old backlog sits behind "show all"
 $overdueAll = (int)($q("SELECT COUNT(*) n FROM ($cur) x WHERE $open AND x.due != '' AND x.due < ?", [$person, $today])[0]['n'] ?? 0);
 $upc = $q("SELECT * FROM ($cur) x WHERE $open AND x.due >= ? AND x.due <= ? ORDER BY x.due, x.day LIMIT 80", [$person, $today, add_days($today, 7)]);
@@ -45,6 +49,7 @@ $fu = array_merge($overdue, $upc);
 $pending = (int)($q("SELECT COUNT(*) n FROM ($cur) x WHERE x.person = ? AND x.disp IN ('Order Pending','Payment Pending')", [$person])[0]['n'] ?? 0);
 $fill = ct_fill_status()[$person] ?? null;
 $sale = pf_sales($mFrom, $today, (int)$me['id'])[0] ?? null;
+$pUid = 0; foreach ($pdo->query('SELECT * FROM users WHERE active = 1')->fetchAll() as $uu) { if (ct_person_for($uu) === $person) { $pUid = (int)$uu['id']; break; } }
 $kpi = fn(string $l, string $v, string $s = '') => '<div class="cd-k"><span>' . h($l) . '</span><b>' . h($v) . '</b>' . ($s !== '' ? '<small>' . h($s) . '</small>' : '') . '</div>';
 $lbl = fn(array $r) => $r['disp'] !== '' ? $r['disp'] : ($cat[$r['cat']] ?? $r['cat']);
 layout_head('My calls');
@@ -70,9 +75,9 @@ layout_head('My calls');
 .cd-pb{height:6px;border-radius:99px;background:var(--hv);overflow:hidden;margin:6px 0}.cd-pb i{display:block;height:100%;background:var(--bl)}
 </style>
 <div class="cd">
-<div class="cd-top"><h1><?= $tab === 'call' ? 'Call mode' : 'Today' ?></h1><span class="muted"><?= h(date('l, F j', strtotime($today))) ?> · <?= h($person) ?></span>
-  <div class="cd-seg"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['who' => $who]))) ?>">Today</a><a class="<?= $tab === 'call' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Call mode</a></div>
-  <div class="r"><?php if ($isAdmin): foreach (ct_callers() as $pp): ?><a class="cd-btn" style="<?= $pp === $person ? 'background:#EEF3FE' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => $tab === 'call' ? 'call' : null, 'who' => $pp]))) ?>"><?= h($pp) ?></a><?php endforeach; endif; ?>
+<div class="cd-top"><h1><?= $tab === 'call' ? 'Call mode' : ($tab === 'search' ? 'Search leads' : 'Today') ?></h1><span class="muted"><?= h(date('l, F j', strtotime($today))) ?> · <?= h($person) ?></span>
+  <div class="cd-seg"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['who' => $who]))) ?>">Today</a><a class="<?= $tab === 'call' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Call mode</a><a class="<?= $tab === 'search' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'search', 'who' => $who]))) ?>">Search</a></div>
+  <div class="r"><?php if ($isAdmin): foreach (ct_callers() as $pp): ?><a class="cd-btn" style="<?= $pp === $person ? 'background:#EEF3FE' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => $tab !== 'today' ? $tab : null, 'who' => $pp]))) ?>"><?= h($pp) ?></a><?php endforeach; endif; ?>
   <a class="cd-btn" href="<?= h(url('leads')) ?>">Upload leads</a><a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
 <div class="cd-strip">
   <?= $kpi('Calls today', (string)$st['calls'], $st['picked'] . ' picked up') ?><?= $kpi('Interested', (string)$st['interested']) ?><?= $kpi('Orders pending', (string)$pending, 'order or payment pending') ?>
@@ -80,6 +85,7 @@ layout_head('My calls');
   <?= $isAdmin ? '' : $kpi('My sale this month', 'Rs. ' . pf_num((float)($sale['rev'] ?? 0)), 'Rs. ' . pf_num((float)($sale['appr'] ?? 0)) . ' approved · Rs. ' . pf_num((float)($sale['pend'] ?? 0)) . ' waiting') ?></div>
 <?php
 if ($tab === 'call') { require __DIR__ . '/mycalls_call.php'; }
+elseif ($tab === 'search') { require __DIR__ . '/mycalls_search.php'; }
 else { require __DIR__ . '/mycalls_today.php'; }
 ?>
 </div>

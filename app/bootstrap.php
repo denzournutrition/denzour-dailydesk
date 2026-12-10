@@ -432,6 +432,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         if (in_array($u['role'], ['admin', 'ceo'], true) && ct_person_for($u) === '') {
             $my[] = ['mycalls', 'Calling team desk', 'users'];
             $my[] = ['leads', 'Upload leads', 'upload'];
+            $my[] = ['ctsetup', 'Calling setup', 'target'];
         }
         if (can_enter_channels($u)) {
             $my[] = ['channels', 'Other sales', 'bag'];
