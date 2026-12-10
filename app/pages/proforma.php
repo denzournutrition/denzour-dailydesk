@@ -34,6 +34,7 @@ if ($idp === 'new' || ctype_digit($idp)) {
     $items = $old ? array_map(null, (array)($old['item'] ?? []), (array)($old['flavour'] ?? []), (array)($old['hsn'] ?? []), (array)($old['gst'] ?? []), (array)($old['mrp'] ?? []), (array)($old['rate'] ?? []), (array)($old['qty'] ?? []))
         : ($inv ? array_map(fn($r) => [$r['item'], $r['flavour'], $r['hsn'], $r['gst'], $r['mrp'], $r['rate'], $r['qty']], $inv['items']) : [['', '', '', 5, 0, 0, 1]]);
     $pays = $inv ? $inv['pays'] : [];
+    if (!$pays) { $pays = [['id' => 0, 'day' => $today, 'ref' => '', 'amount' => '', 'status' => 'new', 'shot' => '']]; } // always show a payment row with the screenshot box
     if ($old) { $pays = array_map(fn($r) => ['id' => (int)($r['id'] ?? 0), 'day' => $r['day'] ?? '', 'ref' => $r['ref'] ?? '', 'amount' => $r['amount'] ?? '', 'status' => 'pending', 'shot' => ''], array_values((array)($old['pay'] ?? []))); }
     $ps = $inv ? pf_pay_sums($inv) : ['approved' => 0, 'pending' => 0, 'rejected' => 0];
     $sellers = $all ? array_values(array_filter($q("SELECT id, name, role, designation FROM users WHERE active = 1 ORDER BY name"), fn($u) => ct_person_for($u) !== '')) : [];
@@ -78,9 +79,9 @@ if ($idp === 'new' || ctype_digit($idp)) {
       <td><input name="rate[]" inputmode="decimal" value="<?= h((string)$it[5]) ?>" style="width:80px"></td><td><input name="qty[]" inputmode="numeric" value="<?= h((string)$it[6]) ?>" style="width:56px"></td><td class="r pf-line">0.00</td><td><button type="button" class="btn btn--sm btn--ghost pf-del">×</button></td></tr>
   <?php endforeach; ?></tbody></table></div>
   <p><button type="button" class="btn btn--sm btn--ghost" id="pf-add">+ Add item</button></p>
-  <h2>Advance / token payments</h2>
-  <p class="muted tiny" style="margin:0 0 8px">Add the UPI reference and upload the payment screenshot. The finance team approves each payment; only approved money counts as received and prints on the PDF.</p>
-  <div class="tblwrap"><table class="tbl" id="pf-pays"><thead><tr><th>Date</th><th>UPI reference</th><th>Amount</th><th>Screenshot</th><th>Finance</th></tr></thead><tbody>
+  <h2>Payment screenshot (advance / token)</h2>
+  <p class="muted tiny" style="margin:0 0 8px">Upload the customer's payment screenshot here with the UPI reference and amount. The finance team approves each payment; only approved money counts as received and prints on the PDF.</p>
+  <div class="tblwrap"><table class="tbl" id="pf-pays"><thead><tr><th>Date</th><th>UPI reference</th><th>Amount</th><th>Payment screenshot</th><th>Finance</th></tr></thead><tbody>
   <?php foreach ($pays as $n => $p): $ap = ($p['status'] ?? '') === 'approved'; $pid = (int)($p['id'] ?? 0); ?>
     <tr><td><?php if ($ap): ?><?= h(fmt_date($p['day'])) ?><?php else: ?><input type="date" name="pay[<?= $n ?>][day]" value="<?= h((string)$p['day']) ?>"><?php endif; ?><input type="hidden" name="pay[<?= $n ?>][id]" value="<?= $pid ?>"></td>
       <td><?php if ($ap): ?><?= h($p['ref']) ?><?php else: ?><input name="pay[<?= $n ?>][ref]" value="<?= h((string)$p['ref']) ?>"><?php endif; ?></td>
