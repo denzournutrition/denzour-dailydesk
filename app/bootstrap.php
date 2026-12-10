@@ -418,7 +418,6 @@ function layout_head(string $title, string $bodyClass = ''): void
             $my[] = ['history', 'My history', 'clock'];
         }
         if ($u['role'] === 'employee') {
-            $my[] = ['attendance', 'My day', 'coffee'];
         }
         if ($u['role'] === 'employee' && track_has($u)) {
             $my[] = ['track', 'My target', 'target'];
@@ -530,12 +529,12 @@ function layout_head(string $title, string $bodyClass = ''): void
 <?php if ($u && $u['role'] === 'employee' && $page !== 'report'): foreach (report_reminders($u) as [$rt, $rl]): ?>
   <div class="flash flash--info remind" role="status"><?= icon('clock') ?><span><?= h($rt) ?></span><a class="btn btn--sm" href="<?= h($rl) ?>">Open daily report</a></div>
 <?php endforeach; endif; ?>
-<?php if ($u && $u['role'] === 'employee' && in_array($page, ['report', 'attendance', 'salesdesk', 'ecomdesk', 'history', 'channels'], true)):
+<?php if ($u && $u['role'] === 'employee' && in_array($page, ['report', 'salesdesk', 'ecomdesk', 'history', 'channels'], true)):
     $hr = (int)date('G'); $greet = $hr < 12 ? 'Good morning' : ($hr < 17 ? 'Good afternoon' : 'Good evening');
     $first = explode(' ', trim((string)$u['name']))[0]; ?>
   <section class="hello">
     <div class="hello__t"><span class="hello__eye"><?= h(fmt_date(today(), true)) ?></span><h2><?= h($greet) ?>, <?= h($first) ?></h2><p><?= h($u['designation'] ?: 'Team') ?> · Denzour Nutrition</p></div>
-    <div class="hello__a"><a class="btn btn--sm" href="<?= h(url('report')) ?>"><?= icon('edit') ?>Daily report</a><a class="btn btn--ghost btn--sm" href="<?= h(url('attendance')) ?>"><?= icon('coffee') ?>My day</a></div>
+    <div class="hello__a"><a class="btn btn--sm" href="<?= h(url('report')) ?>"><?= icon('edit') ?>Daily report</a></div>
   </section>
   <?php track_strip($u); ?>
 <?php endif; ?>

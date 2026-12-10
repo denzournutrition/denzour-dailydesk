@@ -100,9 +100,8 @@ if ($route['auth']) {
 if ($u && $u['role'] === 'employee' && $route['auth']) {
     att_touch($u);
     // A late start or a missed day must be explained before carrying on.
-    if (!in_array($p, ['attendance', 'account', 'ecomlogo', 'avatar', 'profile'], true) && att_gate_open($u)) {
-        redirect(url('attendance'));
-    }
+    // "My day" has been removed: no start-of-day gate and no page; old links go to the home page.
+    if ($p === 'attendance') { redirect(home_for($u)); }
 }
 
 if ($u && $route['auth'] && $_SERVER['REQUEST_METHOD'] === 'GET' && $p !== 'gsync') { gsync_auto(); }
