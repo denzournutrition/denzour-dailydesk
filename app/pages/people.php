@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $dash = !empty($_POST['dash_access']) ? 1 : 0;
     $salesAcc = !empty($_POST['sales_access']) ? 1 : 0;
     $ecomAcc = !empty($_POST['ecom_access']) ? 1 : 0;
+    $callP = in_array($_POST['call_person'] ?? '', ct_callers(), true) ? (string)$_POST['call_person'] : '';
     $pw = (string)($_POST['password'] ?? '');
     $lastAdminGuard = fn(int $uid) => role_of($pdo, $uid) === 'admin' && admin_count($pdo) <= 1;
 
@@ -33,8 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($pw !== '' && strlen($pw) < 8) { flash('error', 'Password must be at least 8 characters.'); }
         else {
             $given = $pw === '' ? gen_pass() : $pw;
-            $pdo->prepare('INSERT INTO users (name,email,password_hash,role,designation,active,must_change,dash_access,sales_access,ecom_access,created_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)')
-                ->execute([mb_substr($name, 0, 80), $email, password_hash($given, PASSWORD_DEFAULT), $role, $des, !empty($_POST['must_change']) ? 1 : 0, $dash, $salesAcc, $ecomAcc, date('Y-m-d H:i:s')]);
+            $pdo->prepare('INSERT INTO users (name,email,password_hash,role,designation,active,must_change,dash_access,sales_access,ecom_access,call_person,created_at) VALUES (?,?,?,?,?,1,?,?,?,?,?,?)')
+                ->execute([mb_substr($name, 0, 80), $email, password_hash($given, PASSWORD_DEFAULT), $role, $des, !empty($_POST['must_change']) ? 1 : 0, $dash, $salesAcc, $ecomAcc, $callP, date('Y-m-d H:i:s')]);
             $newPass = [$name, $email, $given];
         }
     } elseif ($act === 'update' && $id) {
@@ -43,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($role !== 'admin' && $lastAdminGuard($id)) { flash('error', 'There must be at least one admin.'); }
         elseif ($pw !== '' && strlen($pw) < 8) { flash('error', 'New password must be at least 8 characters.'); }
         else {
-            $pdo->prepare('UPDATE users SET name=?, email=?, role=?, designation=?, dash_access=?, sales_access=?, ecom_access=? WHERE id=?')->execute([mb_substr($name, 0, 80), $email, $role, $des, $dash, $salesAcc, $ecomAcc, $id]);
+            $pdo->prepare('UPDATE users SET name=?, email=?, role=?, designation=?, dash_access=?, sales_access=?, ecom_access=?, call_person=? WHERE id=?')->execute([mb_substr($name, 0, 80), $email, $role, $des, $dash, $salesAcc, $ecomAcc, $callP, $id]);
             if ($pw !== '') {
                 $pdo->prepare('UPDATE users SET password_hash=?, must_change=? WHERE id=?')->execute([password_hash($pw, PASSWORD_DEFAULT), !empty($_POST['must_change']) ? 1 : 0, $id]);
                 flash('ok', 'Saved. Password changed.');
@@ -88,6 +89,7 @@ layout_head('People');
     <label class="field"><span>Designation</span><select name="designation"><?php foreach ($desigs as $d): ?><option><?= h($d) ?></option><?php endforeach; ?></select></label>
     <label class="field grow"><span>Password <em>(leave empty to auto-generate)</em></span><input type="text" name="password" minlength="8" autocomplete="off"></label>
     <label class="check"><input type="checkbox" name="must_change" value="1" checked> Ask to change at first login</label>
+    <label class="field"><span>Calling team member</span><select name="call_person"><option value="">Not in calling team</option><?php foreach (ct_callers() as $c): ?><option ><?= h($c) ?></option><?php endforeach; ?></select></label>
     <label class="check"><input type="checkbox" name="dash_access" value="1"> Can view dashboard</label>
     <label class="check"><input type="checkbox" name="sales_access" value="1"> Can upload sales sheets (Sales desk)</label>
     <label class="check"><input type="checkbox" name="ecom_access" value="1"> Can update e-commerce sales</label>
@@ -104,6 +106,7 @@ layout_head('People');
       <span class="chip"><?= h($roles[$u['role']]) ?></span>
       <?php if (($u['designation'] === 'Inside Sales' || !empty($u['sales_access'])) && $u['role'] === 'employee'): ?><span class="chip chip--ok">Sales desk</span><?php endif; ?>
       <?php if (($u['designation'] === 'E-commerce Specialist' || !empty($u['ecom_access'])) && $u['role'] === 'employee'): ?><span class="chip chip--ok">E-commerce desk</span><?php endif; ?>
+      <?php if (ct_person_for($u) !== ''): ?><span class="chip chip--ok">Calling team · <?= h(ct_person_for($u)) ?></span><?php endif; ?>
       <?php if ($u['dash_access'] && $u['role'] === 'employee'): ?><span class="chip chip--ok">Dashboard access</span><?php endif; ?>
       <?php if (!$u['active']): ?><span class="chip chip--bad">Inactive</span><?php endif; ?>
       <span class="muted tiny"><?= (int)$u['nrep'] ?> reports · <?= $u['last_login'] ? 'last login ' . h(date('j M, g:i a', strtotime($u['last_login']))) : 'never logged in' ?></span>
@@ -117,6 +120,7 @@ layout_head('People');
       <label class="field"><span>Designation</span><select name="designation"><?php foreach ($desigs as $d): ?><option <?= $u['designation'] === $d ? 'selected' : '' ?>><?= h($d) ?></option><?php endforeach; ?></select></label>
       <label class="field grow"><span>Set new password <em>(optional, 8+ characters)</em></span><input type="text" name="password" minlength="8" autocomplete="off" placeholder="Leave empty to keep current"></label>
       <label class="check"><input type="checkbox" name="must_change" value="1"> Ask to change it at next login</label>
+          <label class="field"><span>Calling team member</span><select name="call_person"><option value="">Not in calling team</option><?php foreach (ct_callers() as $c): ?><option <?= ($u['call_person'] ?? '') === $c ? 'selected' : '' ?>><?= h($c) ?></option><?php endforeach; ?></select></label>
       <label class="check"><input type="checkbox" name="dash_access" value="1" <?= $u['dash_access'] ? 'checked' : '' ?>> Can view dashboard</label>
       <label class="check"><input type="checkbox" name="sales_access" value="1" <?= !empty($u['sales_access']) || $u['designation'] === 'Inside Sales' ? 'checked' : '' ?>> Can upload sales sheets (Sales desk)</label>
       <label class="check"><input type="checkbox" name="ecom_access" value="1" <?= !empty($u['ecom_access']) || $u['designation'] === 'E-commerce Specialist' ? 'checked' : '' ?>> Can update e-commerce sales</label>

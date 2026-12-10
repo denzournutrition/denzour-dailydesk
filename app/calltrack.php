@@ -173,9 +173,18 @@ function ct_cur_sql(): string
 }
 
 /** Which calling-tracker person (if any) is this login? Matches on the first word of the name, either direction. */
+/** Caller names for the People page dropdown. */
+function ct_callers(): array
+{
+    $o = [];
+    foreach (CT_SHEETS as [$label]) { $o[] = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label)); }
+    return $o;
+}
+
 function ct_person_for(array $u): string
 {
-    // Match any word of the login name ("Md Shabik" -> Shabik) against the caller names on the call sheets.
+    if (!empty($u['call_person'])) { return (string)$u['call_person']; } // set on the People page
+    // Otherwise match any word of the login name ("Md Shabik" -> Shabik) against the caller names on the call sheets.
     foreach (preg_split('/\s+/', mb_strtolower(trim((string)($u['name'] ?? '')))) as $w) {
         if (mb_strlen($w) < 3) { continue; }
         foreach (CT_SHEETS as [$label]) {

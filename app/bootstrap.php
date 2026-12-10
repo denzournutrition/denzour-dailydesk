@@ -154,6 +154,9 @@ function migrate(PDO $pdo): void
     if (!in_array('sales_access', $cols, true)) {
         $pdo->exec('ALTER TABLE users ADD COLUMN sales_access INTEGER NOT NULL DEFAULT 0');
     }
+    if (!in_array('call_person', $cols, true)) {
+        $pdo->exec("ALTER TABLE users ADD COLUMN call_person TEXT NOT NULL DEFAULT ''");
+    }
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_reports_date ON reports(report_date)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tasks_report ON tasks(report_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_attempts ON login_attempts(ident, at)');
