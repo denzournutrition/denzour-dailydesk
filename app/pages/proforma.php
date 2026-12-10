@@ -135,7 +135,7 @@ $kpi = fn(string $l, string $v, string $s = '') => '<div class="kpi"><div class=
 layout_head('Proformas');
 ?>
 <div class="pagehead"><div><h1>Proformas</h1><p class="muted">Offline team orders · <?= h(date('F Y', strtotime($from))) ?><?= $all ? '' : ' · your sales' ?></p></div>
-  <div class="pagehead__r"><a class="btn" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
+  <div class="pagehead__r"><a class="btn btn--ghost" href="<?= h(url('pfreport')) ?>">Reports</a><a class="btn" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
 <form method="get" class="filters" style="margin:0 0 12px"><input type="hidden" name="p" value="proforma">
   <input type="month" name="month" value="<?= h($ym) ?>" onchange="this.form.submit()">
   <select name="pay" onchange="this.form.submit()"><option value="">All payment states</option><?php foreach (PF_PAY_LABEL as $k => $l): ?><option value="<?= h($k) ?>" <?= $pf === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select>

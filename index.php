@@ -34,6 +34,7 @@ $routes = [
     'pfproducts' => ['file' => 'pfproducts', 'roles' => null, 'auth' => true],
     'pfapprove' => ['file' => 'pfapprove', 'roles' => null, 'auth' => true],
     'pfshot'    => ['file' => 'pfshot',    'roles' => null, 'auth' => true],
+    'pfreport'  => ['file' => 'pfreport',  'roles' => null, 'auth' => true],
     'pfpdf'     => ['file' => 'pfpdf',     'roles' => null, 'auth' => true],
     'mycalls'   => ['file' => 'mycalls',   'roles' => ['employee', 'admin'],      'auth' => true],
     'attendance'=> ['file' => 'attendance','roles' => ['employee'],                   'auth' => true],

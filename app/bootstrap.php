@@ -423,6 +423,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         if (ct_person_for($u) !== '') {
             $my[] = ['mycalls', 'My calls', 'users'];
             $my[] = ['proforma', 'Proformas', 'list'];
+            $my[] = ['pfreport', 'My sales reports', 'trend'];
         }
         if (can_enter_channels($u)) {
             $my[] = ['channels', 'Other sales', 'bag'];
@@ -448,6 +449,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $boards[] = ['offlinedash', 'Offline', 'users'];
             $boards[] = ['calldash', 'Calling tracker', 'users'];
             $boards[] = ['proforma', 'Proformas', 'list'];
+            $boards[] = ['pfreport', 'Proforma reports', 'trend'];
             $boards[] = ['videodash', 'Video editor', 'trend'];
             $boards[] = ['designdash', 'Graphic designers', 'trend'];
             $boards[] = ['kbdash', 'Order desk', 'bag'];
