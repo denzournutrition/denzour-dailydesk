@@ -555,3 +555,39 @@ input[type=date],input[type=time],input[type=month],input[type=number],input[typ
 main select,main input[type=month],main input[type=date]{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;color:var(--ink);font-size:.9rem;min-height:38px}
 main select:focus,main input:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 4px rgba(12,155,138,.12)}
 .notice,.flash,.alert{border-radius:16px}
+
+/* ---- Proformas + sales reports polish (v20.90) ---- */
+.card--wide{max-width:none}
+.kpis,.kpis--3,.kpis--4,.kpis--5{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))!important;gap:16px}
+.kpi{padding:20px 22px}.kpi__l{color:var(--mute);font-weight:550;font-size:.88rem}.kpi__v{margin-top:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px!important}
+.tabs .tab{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:99px;background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:560;font-size:.88rem;text-decoration:none}
+.tabs .tab:hover{background:var(--soft)}.tabs .tab.is-on{background:var(--pri);border-color:var(--pri);color:#fff}
+.filters{align-items:flex-end;gap:12px}.filters label:not(.field){display:inline-flex;align-items:center;gap:8px;min-height:40px;font-weight:550;font-size:.88rem;color:var(--ink)}
+.filters input[type=checkbox],#pf input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}
+.seg{border-radius:99px;padding:4px;box-shadow:var(--sh)}.seg span{border-radius:99px;padding:8px 16px;font-weight:560}.seg input:checked+span{background:var(--prisoft);color:var(--pri-2);box-shadow:none}
+.tblwrap{margin:0;overflow-x:auto;border:1px solid var(--line);border-radius:18px}.tblwrap .tbl{min-width:640px}
+.tbl th{padding:12px 14px}.tbl td{padding:13px 14px}
+.tbl td:first-child,.tbl th:first-child{padding-left:18px}
+.card--wide>h2{margin:0 0 14px;font-size:1.1rem}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;font-size:.78rem;font-weight:600;background:var(--soft);color:var(--ink)}
+.chip--ok{background:var(--oksoft);color:var(--ok)}.chip--warn{background:var(--warnsoft);color:var(--warn)}
+/* proforma form */
+#pf{padding:28px}
+#pf h2{font-size:1.15rem;margin:32px 0 14px;padding-top:24px;border-top:1px solid var(--line)}#pf>h2:first-of-type,#pf h2[style*="margin-top:0"]{margin-top:0;padding-top:0;border-top:0}
+#pf .upform{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))!important;gap:16px;align-items:end;margin:0}
+#pf .upform .field{min-width:0;width:100%}#pf .upform .field[style*="min-width:100%"]{grid-column:1/-1}
+#pf .field input,#pf .field select{width:100%;min-height:44px;background:#fff}
+#pf .field>span{color:var(--ink);font-weight:600;font-size:.84rem}
+#pf .tbl input{width:100%!important;min-width:70px;min-height:42px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--ink)}
+#pf .tbl input[name="item[]"]{min-width:230px!important}#pf .tbl input[name="flavour[]"]{min-width:130px!important}
+#pf .tbl input[readonly]{background:var(--soft);color:var(--mute)}
+#pf .tbl input:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 4px rgba(12,155,138,.12)}
+#pf .tbl input[type=file]{padding:6px;min-width:200px;font-size:.84rem}
+#pf .tbl td{vertical-align:middle}#pf .pf-line{font-weight:650;white-space:nowrap}
+#pf .tblwrap .tbl{min-width:900px}#pf #pf-pays{min-width:760px}
+#pf .actions{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}#pf .actions .btn{min-height:46px;padding:0 26px}
+#pf .kpis{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important}#pf .kpi{background:var(--soft);box-shadow:none;border-color:transparent}
+@media(max-width:700px){#pf{padding:18px}#pf .upform{grid-template-columns:1fr 1fr!important}#pf .actions .btn{flex:1}.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.tabs .tab{flex:none}}
+@media(min-width:1000px){#pf .upform:has([name=phone]){grid-template-columns:repeat(4,1fr)!important}#pf .upform .field:has([name=cust_name]),#pf .upform .field:has([name=email]),#pf .upform .field:has([name=gstin]){grid-column:span 2}#pf .upform .field:has([name=phone]),#pf .upform .field:has([name=day]){grid-column:span 1}}
+@media(max-width:700px){#pf .upform{grid-template-columns:1fr!important;align-items:start}#pf .kpis{grid-template-columns:1fr 1fr!important}#pf .kpi{padding:14px 16px}#pf .kpi__v{font-size:1.3rem}}
