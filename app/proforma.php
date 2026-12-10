@@ -109,7 +109,10 @@ function pf_save(array $in, array $u, int $id = 0): array
     foreach ((array)($in['pay'] ?? []) as $i => $row) {
         $pid = (int)($row['id'] ?? 0);
         if ($pid && isset($exist[$pid]) && $exist[$pid]['status'] === 'approved') { $keep[$pid] = 1; $held += (float)$exist[$pid]['amount']; continue; } // approved by finance: never changed here
-        $a = (float)($row['amount'] ?? 0); if ($a <= 0) { continue; }
+        $a = (float)str_replace(',', '', (string)($row['amount'] ?? 0));
+        $up = $_FILES['pay_shot'] ?? null;
+        if ($a <= 0 && $up && isset($up['error'][$i]) && $up['error'][$i] === UPLOAD_ERR_OK) { return [0, 'You uploaded a payment screenshot but the amount is empty. Type the amount shown in the screenshot.']; }
+        if ($a <= 0) { continue; }
         $d = (string)($row['day'] ?? ''); if (!valid_date($d)) { $d = today(); }
         $shot = '';
         $f = $_FILES['pay_shot'] ?? null;

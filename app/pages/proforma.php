@@ -80,7 +80,7 @@ if ($idp === 'new' || ctype_digit($idp)) {
   <?php endforeach; ?></tbody></table></div>
   <p><button type="button" class="btn btn--sm btn--ghost" id="pf-add">+ Add item</button></p>
   <h2>Payment screenshot (advance / token)</h2>
-  <p class="muted tiny" style="margin:0 0 8px">Upload the customer's payment screenshot here with the UPI reference and amount. The finance team approves each payment; only approved money counts as received and prints on the PDF.</p>
+  <p class="muted tiny" style="margin:0 0 8px">Upload the customer's payment screenshot. The date, UPI reference and amount are read from it automatically (check them before saving). The finance team approves each payment; only approved money counts as received and prints on the PDF.</p>
   <div class="tblwrap"><table class="tbl" id="pf-pays"><thead><tr><th>Date</th><th>UPI reference</th><th>Amount</th><th>Payment screenshot</th><th>Finance</th></tr></thead><tbody>
   <?php foreach ($pays as $n => $p): $ap = ($p['status'] ?? '') === 'approved'; $pid = (int)($p['id'] ?? 0); ?>
     <tr><td><?php if ($ap): ?><?= h(fmt_date($p['day'])) ?><?php else: ?><input type="date" name="pay[<?= $n ?>][day]" value="<?= h((string)$p['day']) ?>"><?php endif; ?><input type="hidden" name="pay[<?= $n ?>][id]" value="<?= $pid ?>"></td>
@@ -116,6 +116,32 @@ if ($idp === 'new' || ctype_digit($idp)) {
   document.getElementById('pf-addpay').onclick=function(){var b=document.querySelector('#pf-pays tbody'),t=document.createElement('tr');
     t.innerHTML='<td><input type="date" name="pay['+pn+'][day]" value="<?= h($today) ?>"><input type="hidden" name="pay['+pn+'][id]" value="0"></td><td><input name="pay['+pn+'][ref]"></td><td><input name="pay['+pn+'][amount]" inputmode="decimal" class="pf-pay" style="width:100px"></td><td><input type="file" name="pay_shot['+pn+']" accept="image/*" style="max-width:190px"></td><td><span class="chip">New</span></td>';b.appendChild(t);pn++;};
   document.getElementById('pf-phone').addEventListener('change',function(){var c=cust[this.value.replace(/\D/g,'')];if(!c)return;['cust_name','email','gstin','address','pin','city','district','state'].forEach(function(k){var i=f.elements[k];if(i&&!i.value)i.value=c[k]||'';});});
+
+  /* Payment screenshot: read the date, UPI reference and amount from the picture (in the browser, nothing is sent anywhere) and fill the row. The caller can still correct them. */
+  var ocrLoad=null;function loadOcr(){if(window.Tesseract)return Promise.resolve();if(!ocrLoad)ocrLoad=new Promise(function(ok,no){var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc);});return ocrLoad;}
+  var MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  function pad(n){return (n<10?'0':'')+n;}
+  function readPay(t){var o={};t=t.replace(/₹/g,'Rs ').replace(/[|]/g,' ');
+    var m=t.match(/(?:UPI\s*Ref(?:erence)?(?:\s*(?:No|ID|Number)\.?)?|UTR(?:\s*(?:No|Number)\.?)?|Transaction\s*ID|Ref(?:erence)?\s*(?:No|ID|Number)\.?)\s*[:#\-]?\s*([A-Za-z0-9]{8,30})/i);
+    if(m){o.ref=m[1];}else{var d=t.match(/\b\d{12}\b/);if(d)o.ref=d[0];}
+    var am=t.match(/(?:Rs\.?|INR|₹|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i);
+    if(!am){var all=(t.match(/\b\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?\b|\b\d{2,7}\.\d{2}\b/g)||[]).map(function(x){return parseFloat(x.replace(/,/g,''));}).filter(function(x){return x>0&&x<10000000;});if(all.length)o.amount=Math.max.apply(null,all);}
+    else{o.amount=parseFloat(am[1].replace(/,/g,''));}
+    var ds=t.match(/\b(\d{1,2})\s*(?:st|nd|rd|th)?[\s\-\/,]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-\/,]+(\d{4})\b/i),y,mo,da;
+    if(ds){da=+ds[1];mo=MON[ds[2].toLowerCase()];y=+ds[3];}
+    else{ds=t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i);
+      if(ds){mo=MON[ds[1].toLowerCase()];da=+ds[2];y=+ds[3];}
+      else{ds=t.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/);if(ds){da=+ds[1];mo=+ds[2];y=+ds[3];}}}
+    if(y&&mo&&da&&mo<=12&&da<=31){var iso=y+'-'+pad(mo)+'-'+pad(da);if(iso<='<?= h($today) ?>')o.day=iso;}
+    return o;}
+  f.addEventListener('change',function(e){var inp=e.target;if(!inp||inp.type!=='file'||inp.name.indexOf('pay_shot')!==0||!inp.files[0])return;
+    var tr=inp.closest('tr'),note=tr.querySelector('.pf-ocr');if(!note){note=document.createElement('div');note.className='pf-ocr muted tiny';inp.parentNode.appendChild(note);}
+    note.textContent='Reading the screenshot…';
+    loadOcr().then(function(){return Tesseract.recognize(inp.files[0],'eng');}).then(function(r){var o=readPay(r.data.text||'');
+      var day=tr.querySelector('input[type=date]'),ref=tr.querySelector('input[name$="[ref]"]'),amt=tr.querySelector('input[name$="[amount]"]'),got=[];
+      if(o.day&&day){day.value=o.day;got.push('date');}if(o.ref&&ref){ref.value=o.ref;got.push('UPI reference');}if(o.amount&&amt){amt.value=o.amount;got.push('amount');}
+      note.textContent=got.length?'Filled from the screenshot: '+got.join(', ')+'. Please check them.':'Could not read this screenshot. Please type the amount, date and reference.';calc();})
+    .catch(function(){note.textContent='Could not read the screenshot here. Please type the amount, date and reference.';});});
   calc();
 })();
 </script>
