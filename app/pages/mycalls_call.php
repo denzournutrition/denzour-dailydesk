@@ -1,7 +1,7 @@
 <?php
 defined('DD') or exit;
 /* Call mode: the queue on the left (follow-ups due first, then numbers never called), the current lead on the right. */
-$queue = $q("SELECT * FROM ($cur) x WHERE $open AND x.due != '' AND x.due <= ? ORDER BY x.due, x.day LIMIT 60", [$person, $today]);
+$queue = $q("SELECT * FROM ($cur) x WHERE $open AND x.due != '' AND x.due <= ? ORDER BY x.due DESC, x.day DESC LIMIT 60", [$person, $today]);
 $fresh = $q("SELECT * FROM ($cur) x WHERE x.person = ? AND x.cat = 'todo' ORDER BY x.rown LIMIT 40", [$person]);
 $all = array_merge($queue, $fresh);
 $leadPhone = (string)($_GET['lead'] ?? ''); $lead = null;

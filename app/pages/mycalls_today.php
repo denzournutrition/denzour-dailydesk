@@ -1,9 +1,9 @@
 <?php
 defined('DD') or exit;
 /* Today tab: follow-ups grouped Overdue / Due today / Next 7 days, plus the day's calls and the right-hand cards. */
-$group = function (string $title, string $cls, array $rows) use ($today, $wa, $lbl, $who) {
+$group = function (string $title, string $cls, array $rows, int $total = 0) use ($today, $wa, $lbl, $who) {
     if (!$rows) { return; }
-    echo '<div class="cd-band ' . $cls . '">' . h($title) . ' · ' . count($rows) . '</div>';
+    echo '<div class="cd-band ' . $cls . '">' . h($title) . ' · ' . ($total > count($rows) ? 'latest ' . count($rows) . ' of ' . $total : count($rows)) . '</div>';
     foreach ($rows as $r) {
         $diff = (int)round((strtotime($today) - strtotime($r['due'])) / 86400);
         $chip = $r['due'] < $today ? '<span class="cd-ch bad">Overdue ' . $diff . 'd</span>' : ($r['due'] === $today ? '<span class="cd-ch warn">Today</span>' : '<span class="cd-ch">' . h(date('D j M', strtotime($r['due']))) . '</span>');
@@ -17,7 +17,7 @@ $recent = $q('SELECT i.id, i.no, i.cust_name, i.total, COALESCE((SELECT SUM(amou
 ?>
 <div class="cd-g"><div>
   <?php if (!$fu): ?><div class="cd-p"><div class="cd-row"><div class="w"><b>No follow-ups due.</b><span class="l">Open Call mode to start on numbers you have not called yet.</span></div><a class="cd-btn p" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Start calling</a></div></div><?php endif; ?>
-  <div class="cd-p"><?php $group('Overdue', 'red', $overdue); $group('Due today', 'amb', $dueToday); $group('Next 7 days', '', $next7); ?></div>
+  <div class="cd-p"><?php $group('Overdue', 'red', $overdue, $overdueAll); $group('Due today', 'amb', $dueToday); $group('Next 7 days', '', $next7); ?></div>
 
   <details class="cd-p" id="callform" <?= isset($_GET['name']) || isset($_GET['phone']) ? 'open' : '' ?>><summary style="padding:10px 14px;cursor:pointer;font-weight:600">Add a call I made earlier (or missed days)</summary>
   <form method="post" action="<?= h($self) ?>" style="padding:0 14px 14px"><?= csrf_field() ?><input type="hidden" name="action" value="add">
@@ -37,7 +37,7 @@ $recent = $q('SELECT i.id, i.no, i.cust_name, i.total, COALESCE((SELECT SUM(amou
       <?php if ((int)$r['rown'] >= 1000000): ?><form method="post" action="<?= h($self) ?>" onsubmit="return confirm('Remove this call?')"><?= csrf_field() ?><input type="hidden" name="action" value="del"><input type="hidden" name="rown" value="<?= (int)$r['rown'] ?>"><button class="cd-btn" style="height:28px">Remove</button></form><?php endif; ?></div><?php endforeach; ?></div>
 </div>
 <div>
-  <div class="cd-p"><h3>YOUR DAY</h3><div style="padding:0 14px 12px"><div style="display:flex;justify-content:space-between"><span>Daily calls</span><span class="cd-ch <?= $st['calls'] > 0 ? 'ok' : 'warn' ?>"><?= $st['calls'] > 0 ? 'Entered' : 'Not entered yet' ?></span></div><div class="cd-pb"><i style="width:<?= min(100, $st['calls'] * 100 / 40) ?>%"></i></div><small class="muted"><?= (int)$st['calls'] ?> calls today · <?= count($dueToday) + count($overdue) ?> follow-ups due</small></div></div>
+  <div class="cd-p"><h3>YOUR DAY</h3><div style="padding:0 14px 12px"><div style="display:flex;justify-content:space-between"><span>Daily calls</span><span class="cd-ch <?= $st['calls'] > 0 ? 'ok' : 'warn' ?>"><?= $st['calls'] > 0 ? 'Entered' : 'Not entered yet' ?></span></div><div class="cd-pb"><i style="width:<?= min(100, $st['calls'] * 100 / 40) ?>%"></i></div><small class="muted"><?= (int)$st['calls'] ?> calls today · <?= count($dueToday) + $overdueAll ?> follow-ups due</small></div></div>
   <?php if ($fill && !$fill['ok']): ?><div class="cd-p"><h3>WARNING</h3><div style="padding:0 14px 12px;color:var(--wn);font-size:13px">No calls entered for <?= h(implode(', ', array_map('fmt_date', $fill['missing']))) ?>. Use "Add a call I made earlier" to fill them.</div></div><?php endif; ?>
   <div class="cd-p"><h3>RECENT PROFORMAS</h3><?php if (!$recent): ?><div class="cd-row muted">No proformas yet.</div><?php endif; ?>
     <?php foreach ($recent as $r): ?><div class="cd-row"><div class="w"><b><?= h($r['no']) ?></b> <small><?= h($r['cust_name']) ?></small><span class="l">Rs. <?= pf_num((float)$r['total']) ?> · approved Rs. <?= pf_num((float)$r['appr']) ?> · balance Rs. <?= pf_num((float)$r['total'] - (float)$r['appr']) ?></span></div><a class="cd-ic" href="<?= h(url('pfpdf', ['id' => $r['id']])) ?>" title="Download PDF">PDF</a></div><?php endforeach; ?>

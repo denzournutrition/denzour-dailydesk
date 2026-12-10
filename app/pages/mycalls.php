@@ -36,8 +36,11 @@ $mFrom = substr($today, 0, 7) . '-01';
 $mc = array_column($q("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day >= ? AND day <= ? AND cat != 'todo' GROUP BY cat", [$person, $mFrom, $today]), 'n', 'cat');
 $cur = ct_cur_sql();
 $open = "x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal')";
-$fu = $q("SELECT * FROM ($cur) x WHERE $open AND x.due != '' AND x.due <= ? ORDER BY x.due, x.day LIMIT 120", [$person, add_days($today, 7)]);
-$overdue = array_values(array_filter($fu, fn($r) => $r['due'] < $today)); $dueToday = array_values(array_filter($fu, fn($r) => $r['due'] === $today)); $next7 = array_values(array_filter($fu, fn($r) => $r['due'] > $today));
+$overdue = $q("SELECT * FROM ($cur) x WHERE $open AND x.due != '' AND x.due < ? ORDER BY x.due DESC, x.day DESC LIMIT 40", [$person, $today]); // newest first; the old backlog sits behind "show all"
+$overdueAll = (int)($q("SELECT COUNT(*) n FROM ($cur) x WHERE $open AND x.due != '' AND x.due < ?", [$person, $today])[0]['n'] ?? 0);
+$upc = $q("SELECT * FROM ($cur) x WHERE $open AND x.due >= ? AND x.due <= ? ORDER BY x.due, x.day LIMIT 80", [$person, $today, add_days($today, 7)]);
+$dueToday = array_values(array_filter($upc, fn($r) => $r['due'] === $today)); $next7 = array_values(array_filter($upc, fn($r) => $r['due'] > $today));
+$fu = array_merge($overdue, $upc);
 $pending = (int)($q("SELECT COUNT(*) n FROM ($cur) x WHERE x.person = ? AND x.disp IN ('Order Pending','Payment Pending')", [$person])[0]['n'] ?? 0);
 $fill = ct_fill_status()[$person] ?? null;
 $sale = pf_sales($mFrom, $today, (int)$me['id'])[0] ?? null;
