@@ -3,7 +3,8 @@ defined('DD') or exit;
 /* The calling team's own dashboard: Today (follow-ups first) and Call mode (one lead at a time). Same data as the Calling tracker. */
 $pdo = db(); $me = user(); $today = today();
 $person = ct_person_for($me);
-$isAdmin = ($me['role'] ?? '') === 'admin';
+$isAdmin = in_array($me['role'] ?? '', ['admin', 'ceo'], true);
+if ($isAdmin && $person === '' && !isset($_GET['who'])) { $person = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', CT_SHEETS[0][0])); }
 if ($isAdmin && isset($_GET['who'])) { foreach (CT_SHEETS as [$l]) { $pp = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $l)); if ($pp === $_GET['who']) { $person = $pp; } } }
 if ($person === '') {
     http_response_code(403); layout_head('Not allowed');

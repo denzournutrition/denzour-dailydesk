@@ -425,6 +425,9 @@ function layout_head(string $title, string $bodyClass = ''): void
             $my[] = ['proforma', 'Proformas', 'list'];
             $my[] = ['pfreport', 'My sales reports', 'trend'];
         }
+        if (in_array($u['role'], ['admin', 'ceo'], true) && ct_person_for($u) === '') {
+            $my[] = ['mycalls', 'Calling team desk', 'users'];
+        }
         if (can_enter_channels($u)) {
             $my[] = ['channels', 'Other sales', 'bag'];
         }
