@@ -240,8 +240,11 @@ function ct_fill_status(): array
         $l = $pdo->prepare("SELECT MAX(day) FROM ct_call WHERE person = ? AND cat != 'todo' AND day <= ?"); $l->execute([$p, $today]);
         $last = (string)$l->fetchColumn();
         $missing = [];
-        for ($d = add_days($today, -7); $d <= $today; $d = add_days($d, 1)) {
-            if (!is_working_day($d) || isset($have[$d])) { continue; }
+        /* Missing-day reminders start only once the caller has begun typing calls into DailyDesk (first such day), never before. */
+        $fq = $pdo->prepare("SELECT MIN(day) FROM ct_call WHERE person = ? AND rown >= 1000000 AND cat != 'todo' AND hint NOT LIKE 'pf%'"); $fq->execute([$p]);
+        $began = (string)$fq->fetchColumn();
+        for ($d = add_days($today, -7); $d <= $today && $began !== ''; $d = add_days($d, 1)) {
+            if ($d < $began || !is_working_day($d) || isset($have[$d])) { continue; }
             if ($d === $today && !$after) { continue; }
             $missing[] = $d;
         }
