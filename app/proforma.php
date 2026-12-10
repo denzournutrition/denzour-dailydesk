@@ -20,8 +20,11 @@ function pf_migrate(PDO $pdo): void
         gst REAL NOT NULL DEFAULT 5, mrp REAL NOT NULL DEFAULT 0, rate REAL NOT NULL DEFAULT 0, qty INTEGER NOT NULL DEFAULT 1)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS pf_pay (invoice_id INTEGER NOT NULL, line INTEGER NOT NULL DEFAULT 0, day TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', amount REAL NOT NULL DEFAULT 0)");
     $have = array_column($pdo->query('PRAGMA table_info(pf_pay)')->fetchAll(), 'name');
-    foreach (['status' => "TEXT NOT NULL DEFAULT 'pending'", 'shot' => "TEXT NOT NULL DEFAULT ''", 'approved_by' => "TEXT NOT NULL DEFAULT ''", 'approved_at' => "TEXT NOT NULL DEFAULT ''", 'note' => "TEXT NOT NULL DEFAULT ''", 'added_by' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $d) {
+    foreach (['status' => "TEXT NOT NULL DEFAULT 'pending'", 'shot' => "TEXT NOT NULL DEFAULT ''", 'shot_hash' => "TEXT NOT NULL DEFAULT ''", 'approved_by' => "TEXT NOT NULL DEFAULT ''", 'approved_at' => "TEXT NOT NULL DEFAULT ''", 'note' => "TEXT NOT NULL DEFAULT ''", 'added_by' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $d) {
         if (!in_array($c, $have, true)) { $pdo->exec("ALTER TABLE pf_pay ADD COLUMN $c $d"); }
+    }
+    foreach ($pdo->query("SELECT rowid r, shot FROM pf_pay WHERE shot != '' AND shot_hash = ''")->fetchAll() as $r) { // fingerprint screenshots uploaded before duplicate checking existed
+        $f = dirname(__DIR__) . '/data/uploads/pay/' . $r['shot']; if (preg_match('/^[a-f0-9]{20}\.(png|jpg|webp)$/', $r['shot']) && is_file($f)) { $pdo->prepare('UPDATE pf_pay SET shot_hash = ? WHERE rowid = ?')->execute([sha1_file($f), $r['r']]); }
     }
     $pdo->exec('CREATE INDEX IF NOT EXISTS pf_inv_day ON pf_invoice (day, seller_id)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS pf_item_i ON pf_item (invoice_id)');
@@ -105,7 +108,7 @@ function pf_save(array $in, array $u, int $id = 0): array
     $state = trim((string)($in['state'] ?? ''));
     $exist = [];
     if ($id > 0) { foreach ($pdo->query('SELECT rowid AS id, * FROM pf_pay WHERE invoice_id = ' . (int)$id)->fetchAll() as $r) { $exist[(int)$r['id']] = $r; } }
-    $pays = []; $keep = []; $held = 0.0;
+    $pays = []; $keep = []; $held = 0.0; $seenHash = []; $seenRef = [];
     foreach ((array)($in['pay'] ?? []) as $i => $row) {
         $pid = (int)($row['id'] ?? 0);
         if ($pid && isset($exist[$pid]) && $exist[$pid]['status'] === 'approved') { $keep[$pid] = 1; $held += (float)$exist[$pid]['amount']; continue; } // approved by finance: never changed here
@@ -114,11 +117,18 @@ function pf_save(array $in, array $u, int $id = 0): array
         if ($a <= 0 && $up && isset($up['error'][$i]) && $up['error'][$i] === UPLOAD_ERR_OK) { return [0, 'You uploaded a payment screenshot but the amount is empty. Type the amount shown in the screenshot.']; }
         if ($a <= 0) { continue; }
         $d = (string)($row['day'] ?? ''); if (!valid_date($d)) { $d = today(); }
-        $shot = '';
+        $shot = ''; $hash = '';
         $f = $_FILES['pay_shot'] ?? null;
-        if ($f && isset($f['error'][$i]) && $f['error'][$i] === UPLOAD_ERR_OK) { $shot = pf_save_shot($f['tmp_name'][$i], (int)$f['size'][$i]); if ($shot === null) { return [0, 'Screenshot must be a JPG, PNG or WebP image under 5 MB.']; } }
+        $ref = mb_substr(trim((string)($row['ref'] ?? '')), 0, 60);
+        $dupe = fn(string $col, string $val) => $pdo->prepare("SELECT i.no FROM pf_pay p JOIN pf_invoice i ON i.id = p.invoice_id WHERE lower(p.$col) = lower(?) AND p.status != 'rejected' AND p.rowid != ? LIMIT 1");
+        if ($f && isset($f['error'][$i]) && $f['error'][$i] === UPLOAD_ERR_OK) {
+            $hash = (string)@sha1_file($f['tmp_name'][$i]);
+            if ($hash !== '') { $q = $dupe('shot_hash', $hash); $q->execute([$hash, $pid]); if ($no = $q->fetchColumn()) { return [0, 'This payment screenshot was already uploaded on proforma ' . $no . '. A screenshot can be used only once.']; } if (isset($seenHash[$hash])) { return [0, 'You added the same screenshot twice. A screenshot can be used only once.']; } $seenHash[$hash] = 1; }
+            $shot = pf_save_shot($f['tmp_name'][$i], (int)$f['size'][$i]); if ($shot === null) { return [0, 'Screenshot must be a JPG, PNG or WebP image under 5 MB.']; }
+        }
+        if (strlen($ref) >= 8) { $q = $dupe('ref', $ref); $q->execute([$ref, $pid]); if ($no = $q->fetchColumn()) { return [0, 'UPI reference ' . $ref . ' is already used on proforma ' . $no . '. The same payment cannot be added twice.']; } if (isset($seenRef[strtolower($ref)])) { return [0, 'The same UPI reference is entered twice.']; } $seenRef[strtolower($ref)] = 1; }
         if ($pid && isset($exist[$pid])) { $keep[$pid] = 1; }
-        $pays[] = ['id' => $pid && isset($exist[$pid]) ? $pid : 0, 'day' => $d, 'ref' => mb_substr(trim((string)($row['ref'] ?? '')), 0, 60), 'amount' => $a, 'shot' => $shot];
+        $pays[] = ['id' => $pid && isset($exist[$pid]) ? $pid : 0, 'day' => $d, 'ref' => $ref, 'amount' => $a, 'shot' => $shot, 'hash' => $hash];
     }
     $adv = $held; foreach ($pays as $p) { $adv += $p['amount']; }
     $c = pf_calc($items, $adv, $state);
@@ -150,9 +160,9 @@ function pf_save(array $in, array $u, int $id = 0): array
             if ($p['id']) { // edited while still waiting: goes back to finance
                 $old = $exist[$p['id']];
                 if ($p['shot'] !== '' && $old['shot'] !== '') { pf_drop_shot($old['shot']); }
-                $pdo->prepare("UPDATE pf_pay SET day=?, ref=?, amount=?, shot=?, status='pending', note='' WHERE rowid=?")->execute([$p['day'], $p['ref'], $p['amount'], $p['shot'] !== '' ? $p['shot'] : $old['shot'], $p['id']]);
+                $pdo->prepare("UPDATE pf_pay SET day=?, ref=?, amount=?, shot=?, shot_hash=?, status='pending', note='' WHERE rowid=?")->execute([$p['day'], $p['ref'], $p['amount'], $p['shot'] !== '' ? $p['shot'] : $old['shot'], $p['shot'] !== '' ? $p['hash'] : ($old['shot_hash'] ?? ''), $p['id']]);
             } else {
-                $pdo->prepare("INSERT INTO pf_pay (invoice_id, line, day, ref, amount, status, shot, added_by) VALUES (?,?,?,?,?, 'pending', ?, ?)")->execute([$id, $n0 + $k, $p['day'], $p['ref'], $p['amount'], $p['shot'], (int)$u['id']]);
+                $pdo->prepare("INSERT INTO pf_pay (invoice_id, line, day, ref, amount, status, shot, shot_hash, added_by) VALUES (?,?,?,?,?, 'pending', ?, ?, ?)")->execute([$id, $n0 + $k, $p['day'], $p['ref'], $p['amount'], $p['shot'], $p['hash'], (int)$u['id']]);
             }
         }
         $pdo->commit();
