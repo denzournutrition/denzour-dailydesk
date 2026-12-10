@@ -173,17 +173,26 @@ function ct_cur_sql(): string
 }
 
 /** Which calling-tracker person (if any) is this login? Matches on the first word of the name, either direction. */
-/** Caller names for the People page dropdown. */
+const CT_DESIG = 'Calling Team';
+
+/** Every caller: the five on the call sheets, plus any person added on the People page with designation "Calling Team". */
 function ct_callers(): array
 {
     $o = [];
     foreach (CT_SHEETS as [$label]) { $o[] = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label)); }
+    try {
+        $st = db()->prepare("SELECT name FROM users WHERE active = 1 AND designation = ? ORDER BY name");
+        $st->execute([CT_DESIG]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $n) { $n = trim((string)$n); if ($n !== '' && !in_array($n, $o, true)) { $o[] = $n; } }
+    } catch (Throwable $e) { /* users table not ready yet */ }
     return $o;
 }
 
 function ct_person_for(array $u): string
 {
-    if (!empty($u['call_person'])) { return (string)$u['call_person']; } // set on the People page
+    if (!empty($u['call_person'])) { return (string)$u['call_person']; } // linked to a sheet caller on the People page
+    // Designation "Calling Team": the person is their own caller, under their own name.
+    if (strcasecmp((string)($u['designation'] ?? ''), CT_DESIG) === 0 && trim((string)($u['name'] ?? '')) !== '') { return trim((string)$u['name']); }
     // Otherwise match any word of the login name ("Md Shabik" -> Shabik) against the caller names on the call sheets.
     foreach (preg_split('/\s+/', mb_strtolower(trim((string)($u['name'] ?? '')))) as $w) {
         if (mb_strlen($w) < 3) { continue; }
@@ -218,8 +227,10 @@ function ct_fill_status(): array
 {
     $pdo = db(); $today = today(); $out = [];
     $after = date('H:i') >= '11:00';
-    foreach (CT_SHEETS as [$label, $sid]) {
-        $p = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label));
+    $all = [];
+    foreach (CT_SHEETS as [$label, $sid]) { $all[trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $label))] = $sid; }
+    foreach (ct_callers() as $c) { if (!isset($all[$c])) { $all[$c] = ''; } }
+    foreach ($all as $p => $sid) {
         $st = $pdo->prepare("SELECT day, COUNT(*) n FROM ct_call WHERE person = ? AND cat != 'todo' AND day >= ? GROUP BY day");
         $st->execute([$p, add_days($today, -7)]);
         $have = []; foreach ($st->fetchAll() as $r) { $have[$r['day']] = (int)$r['n']; }
@@ -231,7 +242,7 @@ function ct_fill_status(): array
             if ($d === $today && !$after) { continue; }
             $missing[] = $d;
         }
-        $out[$p] = ['person' => $p, 'sheet' => 'https://docs.google.com/spreadsheets/d/' . $sid . '/edit', 'last' => $last, 'today' => (int)($have[$today] ?? 0), 'missing' => $missing, 'ok' => !$missing];
+        $out[$p] = ['person' => $p, 'sheet' => $sid !== '' ? 'https://docs.google.com/spreadsheets/d/' . $sid . '/edit' : '', 'last' => $last, 'today' => (int)($have[$today] ?? 0), 'missing' => $missing, 'ok' => !$missing];
     }
     return $out;
 }

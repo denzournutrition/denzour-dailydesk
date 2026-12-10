@@ -89,7 +89,7 @@ layout_head('People');
     <label class="field"><span>Designation</span><select name="designation"><?php foreach ($desigs as $d): ?><option><?= h($d) ?></option><?php endforeach; ?></select></label>
     <label class="field grow"><span>Password <em>(leave empty to auto-generate)</em></span><input type="text" name="password" minlength="8" autocomplete="off"></label>
     <label class="check"><input type="checkbox" name="must_change" value="1" checked> Ask to change at first login</label>
-    <label class="field"><span>Calling team member</span><select name="call_person"><option value="">Not in calling team</option><?php foreach (ct_callers() as $c): ?><option ><?= h($c) ?></option><?php endforeach; ?></select></label>
+    <label class="field"><span>Link to a call-sheet caller <em>(optional)</em></span><select name="call_person"><option value="">No link</option><?php foreach (ct_callers() as $c): ?><option ><?= h($c) ?></option><?php endforeach; ?></select></label>
     <label class="check"><input type="checkbox" name="dash_access" value="1"> Can view dashboard</label>
     <label class="check"><input type="checkbox" name="sales_access" value="1"> Can upload sales sheets (Sales desk)</label>
     <label class="check"><input type="checkbox" name="ecom_access" value="1"> Can update e-commerce sales</label>
@@ -120,7 +120,7 @@ layout_head('People');
       <label class="field"><span>Designation</span><select name="designation"><?php foreach ($desigs as $d): ?><option <?= $u['designation'] === $d ? 'selected' : '' ?>><?= h($d) ?></option><?php endforeach; ?></select></label>
       <label class="field grow"><span>Set new password <em>(optional, 8+ characters)</em></span><input type="text" name="password" minlength="8" autocomplete="off" placeholder="Leave empty to keep current"></label>
       <label class="check"><input type="checkbox" name="must_change" value="1"> Ask to change it at next login</label>
-          <label class="field"><span>Calling team member</span><select name="call_person"><option value="">Not in calling team</option><?php foreach (ct_callers() as $c): ?><option <?= ($u['call_person'] ?? '') === $c ? 'selected' : '' ?>><?= h($c) ?></option><?php endforeach; ?></select></label>
+          <label class="field"><span>Link to a call-sheet caller <em>(optional)</em></span><select name="call_person"><option value="">No link</option><?php foreach (ct_callers() as $c): ?><option <?= ($u['call_person'] ?? '') === $c ? 'selected' : '' ?>><?= h($c) ?></option><?php endforeach; ?></select></label>
       <label class="check"><input type="checkbox" name="dash_access" value="1" <?= $u['dash_access'] ? 'checked' : '' ?>> Can view dashboard</label>
       <label class="check"><input type="checkbox" name="sales_access" value="1" <?= !empty($u['sales_access']) || $u['designation'] === 'Inside Sales' ? 'checked' : '' ?>> Can upload sales sheets (Sales desk)</label>
       <label class="check"><input type="checkbox" name="ecom_access" value="1" <?= !empty($u['ecom_access']) || $u['designation'] === 'E-commerce Specialist' ? 'checked' : '' ?>> Can update e-commerce sales</label>

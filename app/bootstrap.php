@@ -32,7 +32,7 @@ function cfg(string $k, $d = null)
     global $CFG;
     if ($k === 'designations') {
         $list = $CFG['designations'] ?? [];
-        foreach (['Inside Sales', 'E-commerce Specialist'] as $extra) {
+        foreach (['Inside Sales', 'E-commerce Specialist', 'Calling Team'] as $extra) {
             if (!in_array($extra, $list, true)) {
                 $i = array_search('Other', $list, true);
                 array_splice($list, $i === false ? count($list) : $i, 0, [$extra]);

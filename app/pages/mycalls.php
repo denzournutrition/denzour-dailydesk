@@ -4,8 +4,8 @@ defined('DD') or exit;
 $pdo = db(); $me = user(); $today = today();
 $person = ct_person_for($me);
 $isAdmin = in_array($me['role'] ?? '', ['admin', 'ceo'], true);
-if ($isAdmin && $person === '' && !isset($_GET['who'])) { $person = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', CT_SHEETS[0][0])); }
-if ($isAdmin && isset($_GET['who'])) { foreach (CT_SHEETS as [$l]) { $pp = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $l)); if ($pp === $_GET['who']) { $person = $pp; } } }
+if ($isAdmin && $person === '' && !isset($_GET['who'])) { $person = ct_callers()[0]; }
+if ($isAdmin && isset($_GET['who']) && in_array($_GET['who'], ct_callers(), true)) { $person = (string)$_GET['who']; }
 if ($person === '') {
     http_response_code(403); layout_head('Not allowed');
     echo '<div class="card"><h1>Not allowed</h1><p class="muted">My calls is for the offline calling team.</p><p><a class="btn" href="' . h(home_for($me)) . '">Back</a></p></div>';
@@ -72,7 +72,7 @@ layout_head('My calls');
 <div class="cd">
 <div class="cd-top"><h1><?= $tab === 'call' ? 'Call mode' : 'Today' ?></h1><span class="muted"><?= h(date('l, F j', strtotime($today))) ?> · <?= h($person) ?></span>
   <div class="cd-seg"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['who' => $who]))) ?>">Today</a><a class="<?= $tab === 'call' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Call mode</a></div>
-  <div class="r"><?php if ($isAdmin): foreach (CT_SHEETS as [$l]): $pp = trim(preg_replace('/^Calling\s*[·\-:]\s*/u', '', $l)); ?><a class="cd-btn" style="<?= $pp === $person ? 'background:#EEF3FE' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => $tab === 'call' ? 'call' : null, 'who' => $pp]))) ?>"><?= h($pp) ?></a><?php endforeach; endif; ?>
+  <div class="r"><?php if ($isAdmin): foreach (ct_callers() as $pp): ?><a class="cd-btn" style="<?= $pp === $person ? 'background:#EEF3FE' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => $tab === 'call' ? 'call' : null, 'who' => $pp]))) ?>"><?= h($pp) ?></a><?php endforeach; endif; ?>
   <a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
 <div class="cd-strip">
   <?= $kpi('Calls today', (string)$st['calls'], $st['picked'] . ' picked up') ?><?= $kpi('Interested', (string)$st['interested']) ?><?= $kpi('Orders pending', (string)$pending, 'order or payment pending') ?>
