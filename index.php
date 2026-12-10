@@ -30,6 +30,8 @@ $routes = [
     'salesdesk' => ['file' => 'salesdesk', 'roles' => ['employee', 'admin'],      'auth' => true],
     'salesdash' => ['file' => 'salesdash', 'roles' => null, 'cap' => 'dashboard', 'auth' => true],
     'salestargets' => ['file' => 'salestargets', 'roles' => ['admin'],            'auth' => true],
+    'proforma'  => ['file' => 'proforma',  'roles' => null, 'auth' => true],
+    'pfpdf'     => ['file' => 'pfpdf',     'roles' => null, 'auth' => true],
     'mycalls'   => ['file' => 'mycalls',   'roles' => ['employee', 'admin'],      'auth' => true],
     'attendance'=> ['file' => 'attendance','roles' => ['employee'],                   'auth' => true],
     'attboard'  => ['file' => 'attboard',  'roles' => null, 'cap' => 'dashboard', 'auth' => true],

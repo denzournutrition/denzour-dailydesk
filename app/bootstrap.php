@@ -8,6 +8,8 @@ mb_internal_encoding('UTF-8');
 require __DIR__ . '/sales.php';
 require __DIR__ . '/attendance.php';
 require __DIR__ . '/ecom.php';
+require __DIR__ . '/pdf.php';
+require __DIR__ . '/proforma.php';
 require __DIR__ . '/gsync.php';
 require __DIR__ . '/track.php';
 require __DIR__ . '/routine.php';
@@ -156,6 +158,7 @@ function migrate(PDO $pdo): void
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_attempts ON login_attempts(ident, at)');
     sales_migrate($pdo);
     ecom_migrate($pdo);
+    pf_migrate($pdo);
     gsync_migrate($pdo);
     track_migrate($pdo);
     routine_migrate($pdo);
@@ -416,6 +419,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         }
         if (ct_person_for($u) !== '') {
             $my[] = ['mycalls', 'My calls', 'users'];
+            $my[] = ['proforma', 'Proformas', 'list'];
         }
         if (can_enter_channels($u)) {
             $my[] = ['channels', 'Other sales', 'bag'];
@@ -438,6 +442,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $boards[] = ['ecomdash', 'E-commerce', 'bag'];
             $boards[] = ['offlinedash', 'Offline', 'users'];
             $boards[] = ['calldash', 'Calling tracker', 'users'];
+            $boards[] = ['proforma', 'Proformas', 'list'];
             $boards[] = ['videodash', 'Video editor', 'trend'];
             $boards[] = ['designdash', 'Graphic designers', 'trend'];
             $boards[] = ['kbdash', 'Order desk', 'bag'];

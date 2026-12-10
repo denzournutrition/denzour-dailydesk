@@ -36,6 +36,7 @@ $mon = $q("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day >= ? AND
 $mc = array_column($mon, 'n', 'cat'); $mCalls = array_sum($mc);
 $due = $q('SELECT * FROM (' . ct_cur_sql() . ") x WHERE x.person = ? AND x.due != '' AND x.due <= ? AND x.cat NOT IN ('notint','wrong','todo','deal') ORDER BY x.due, x.day LIMIT 40", [$person, $today]);
 $fill = ct_fill_status()[$person] ?? null;
+$sale = pf_sales($mFrom, $today, (int)$me['id'])[0] ?? null;
 $pre = ['name' => (string)($_GET['name'] ?? ''), 'phone' => (string)($_GET['phone'] ?? ''), 'city' => (string)($_GET['city'] ?? '')];
 $kpi = fn(string $l, string $v, string $s = '') => '<div class="kpi"><div class="kpi__top"><span class="kpi__l">' . h($l) . '</span></div><div class="kpi__v">' . h($v) . '</div><div class="kpi__s">' . h($s) . '</div></div>';
 layout_head('My calls');
@@ -54,6 +55,7 @@ layout_head('My calls');
   <?= $kpi('Interested', (string)$st['interested'], 'on this day') ?>
   <?= $kpi('Orders confirmed', (string)$st['orders'], 'on this day') ?>
   <?= $kpi('Calls this month', (string)$mCalls, ((int)($mc['deal'] ?? 0)) . ' orders') ?>
+  <?= $isAdmin ? '' : $kpi('My sale this month', 'Rs. ' . pf_num((float)($sale['rev'] ?? 0)), (int)($sale['n'] ?? 0) . ' proformas') ?>
   <?= $kpi('Calls due now', (string)count($due), 'call-backs and follow-ups') ?>
 </div>
 
