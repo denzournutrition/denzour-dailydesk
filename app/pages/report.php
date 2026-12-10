@@ -38,6 +38,18 @@ function load_report(PDO $pdo, int $uid, string $date): ?array
     return $r;
 }
 
+$ctPerson = ct_person_for($u);
+if ($ctPerson !== '' && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ctdaily') {
+    csrf_verify();
+    if (!$inWindow) { flash('error', 'This date is outside the days you can edit.'); redirect(url('report', $uidQ + ['date' => $date])); }
+    $n = fn(string $k) => max(0, (int)preg_replace('/\D/', '', (string)($_POST[$k] ?? '0')));
+    $rev = max(0.0, (float)str_replace(',', '', (string)($_POST['revenue'] ?? '0')));
+    $pdo->prepare('INSERT OR REPLACE INTO ct_daily (person, day, calls, picked, interested, orders, revenue, due_total, due_done, note, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$ctPerson, $date, $n('calls'), $n('picked'), $n('interested'), $n('orders'), $rev, $n('due_total'), $n('due_done'), mb_substr(trim((string)($_POST['cnote'] ?? '')), 0, 500), date('Y-m-d H:i:s')]);
+    flash('ok', 'Calling numbers saved for ' . fmt_date($date) . '.');
+    redirect(url('report', $uidQ + ['date' => $date]));
+}
+
 $existing = load_report($pdo, (int)$u['id'], $date);
 $form = [
     'type'  => $existing['type'] ?? 'work',
@@ -206,6 +218,16 @@ layout_head('Daily report');
 
 <?php foreach ($errors as $e): ?><div class="flash flash--error" role="alert"><?= h($e) ?></div><?php endforeach; ?>
 
+<?php if ($ctPerson !== ''): $cn = ct_daily_numbers($ctPerson, $date, (int)$u['id']); $au = $cn['auto']; ?>
+<form method="post" class="card" style="margin-bottom:14px"><?= csrf_field() ?><input type="hidden" name="action" value="ctdaily"><input type="hidden" name="date" value="<?= h($date) ?>"><?php if ($uidQ): ?><input type="hidden" name="uid" value="<?= (int)$u['id'] ?>"><?php endif; ?>
+  <h3 style="margin-top:0">Calling numbers for <?= h(fmt_date($date)) ?> <span class="muted" style="font-weight:400;font-size:13px">— <?= $cn['saved'] ? 'saved by you' : 'filled from your call log, check and save' ?></span></h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+    <?php foreach (['calls' => 'Calls made', 'picked' => 'Picked up', 'interested' => 'Interested', 'orders' => 'Converted (orders)', 'revenue' => 'Revenue (Rs.)', 'due_total' => 'Follow-up calls due', 'due_done' => 'Follow-up calls done'] as $k => $l): ?>
+      <label class="field"><span><?= h($l) ?></span><input type="text" inputmode="decimal" name="<?= $k ?>" value="<?= h($k === 'revenue' ? (string)round((float)$cn[$k]) : (string)$cn[$k]) ?>" <?= !$inWindow ? 'readonly' : '' ?>><?php if ($cn['saved'] && (float)$au[$k] != (float)$cn[$k]): ?><small class="muted">call log says <?= h((string)round((float)$au[$k])) ?></small><?php endif; ?></label>
+    <?php endforeach; ?>
+    <label class="field" style="grid-column:1/-1"><span>Note (optional)</span><input type="text" name="cnote" maxlength="500" value="<?= h($cn['note']) ?>"></label></div>
+  <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn" type="submit" <?= !$inWindow ? 'disabled' : '' ?>>Save calling numbers</button><a href="<?= h(url('mycalls')) ?>">Open My calls</a></div></form>
+<?php endif; ?>
 <form method="post" class="reportform" id="reportform" data-max-day="<?= h((string)cfg('max_hours_day', 24)) ?>">
   <?= csrf_field() ?>
   <input type="hidden" name="date" value="<?= h($date) ?>">

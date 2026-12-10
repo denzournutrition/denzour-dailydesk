@@ -23,6 +23,8 @@ function ct_migrate(PDO $pdo): void
     $pdo->exec("CREATE TABLE IF NOT EXISTS ct_call (
         person TEXT NOT NULL, day TEXT NOT NULL DEFAULT '', rown INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
         city TEXT NOT NULL DEFAULT '', cat TEXT NOT NULL DEFAULT 'todo', disp TEXT NOT NULL DEFAULT '', remark TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '')");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ct_daily (person TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, picked INTEGER NOT NULL DEFAULT 0, interested INTEGER NOT NULL DEFAULT 0,
+        orders INTEGER NOT NULL DEFAULT 0, revenue REAL NOT NULL DEFAULT 0, due_total INTEGER NOT NULL DEFAULT 0, due_done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (person, day))");
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_p ON ct_call (person, phone, cat, day, rown)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_d ON ct_call (person, day)');
     try {
@@ -276,4 +278,24 @@ function ct_app_save(string $person, string $day, string $name, string $phone, s
     $pdo->prepare('INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
         ->execute([$person, $day, $n, mb_substr(trim($name), 0, 120), $ph, mb_substr(trim($city), 0, 80), $cat, $remark, mb_substr(trim($note), 0, 300), $due, 'typed in DailyDesk']);
     return '';
+}
+
+
+/** The day's calling numbers: what the person typed on their Daily report if anything, otherwise worked out from their call log and proformas. */
+function ct_daily_numbers(string $person, string $day, ?int $userId = null): array
+{
+    $pdo = db();
+    $st = ct_day_stats($person, $day);
+    $rev = 0.0;
+    if ($userId) { foreach (pf_sales($day, $day, $userId) as $r) { $rev += (float)$r['rev']; } }
+    $due = 0;
+    if ($day === today()) {
+        $q = $pdo->prepare("SELECT COUNT(*) FROM (" . ct_cur_sql() . ") x WHERE x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal') AND x.due != '' AND x.due <= ?");
+        $q->execute([$person, $day]); $due = (int)$q->fetchColumn();
+    }
+    $auto = ['calls' => $st['calls'], 'picked' => $st['picked'], 'interested' => $st['interested'], 'orders' => $st['orders'], 'revenue' => $rev, 'due_total' => $due, 'due_done' => $st['calls'], 'note' => '', 'saved' => false];
+    $q = $pdo->prepare('SELECT * FROM ct_daily WHERE person = ? AND day = ?'); $q->execute([$person, $day]);
+    if ($r = $q->fetch()) { return ['calls' => (int)$r['calls'], 'picked' => (int)$r['picked'], 'interested' => (int)$r['interested'], 'orders' => (int)$r['orders'], 'revenue' => (float)$r['revenue'], 'due_total' => (int)$r['due_total'], 'due_done' => (int)$r['due_done'], 'note' => (string)$r['note'], 'saved' => true, 'auto' => $auto]; }
+    $auto['auto'] = $auto;
+    return $auto;
 }

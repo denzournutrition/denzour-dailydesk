@@ -456,6 +456,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $boards[] = ['ecomdash', 'E-commerce', 'bag'];
             $boards[] = ['offlinedash', 'Offline', 'users'];
             $boards[] = ['calldash', 'Calling tracker', 'users'];
+            $boards[] = ['ctdaily', 'Calling daily numbers', 'list'];
             $boards[] = ['proforma', 'Proformas', 'list'];
             $boards[] = ['pfreport', 'Proforma reports', 'trend'];
             $boards[] = ['videodash', 'Video editor', 'trend'];
