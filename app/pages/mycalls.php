@@ -73,7 +73,7 @@ layout_head('My calls');
 <div class="cd-top"><h1><?= $tab === 'call' ? 'Call mode' : 'Today' ?></h1><span class="muted"><?= h(date('l, F j', strtotime($today))) ?> · <?= h($person) ?></span>
   <div class="cd-seg"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['who' => $who]))) ?>">Today</a><a class="<?= $tab === 'call' ? 'on' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Call mode</a></div>
   <div class="r"><?php if ($isAdmin): foreach (ct_callers() as $pp): ?><a class="cd-btn" style="<?= $pp === $person ? 'background:#EEF3FE' : '' ?>" href="<?= h(url('mycalls', array_filter(['tab' => $tab === 'call' ? 'call' : null, 'who' => $pp]))) ?>"><?= h($pp) ?></a><?php endforeach; endif; ?>
-  <a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
+  <a class="cd-btn" href="<?= h(url('leads')) ?>">Upload leads</a><a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
 <div class="cd-strip">
   <?= $kpi('Calls today', (string)$st['calls'], $st['picked'] . ' picked up') ?><?= $kpi('Interested', (string)$st['interested']) ?><?= $kpi('Orders pending', (string)$pending, 'order or payment pending') ?>
   <?= $kpi('Orders today', (string)$st['orders']) ?><?= $kpi('Calls this month', (string)array_sum($mc), ((int)($mc['deal'] ?? 0)) . ' orders') ?>
