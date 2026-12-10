@@ -13,6 +13,9 @@ const CT_SHEETS = [
     ['Calling · Ankit', '1W0_gP50x1Af5-_2TuR28TVjdvyPHrPl5GaGesJzEHHA'],
 ];
 
+/** What kind of customer the call was with. */
+const CT_KINDS = ['Supplement store', 'Gym', 'Trainer / Coach', 'Distributor', 'Dealer / Wholesaler', 'Pharmacy / Medical store', 'Online seller', 'Others'];
+
 const CT_CATS = [
     'deal' => 'Order / 100%', 'hot' => 'Interested', 'connected' => 'Details shared', 'callback' => 'Call back',
     'noanswer' => 'No answer', 'off' => 'Switched off', 'notint' => 'Not interested', 'wrong' => 'Wrong number', 'todo' => 'Not called yet',
@@ -25,6 +28,7 @@ function ct_migrate(PDO $pdo): void
         city TEXT NOT NULL DEFAULT '', cat TEXT NOT NULL DEFAULT 'todo', disp TEXT NOT NULL DEFAULT '', remark TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '')");
     $pdo->exec("CREATE TABLE IF NOT EXISTS ct_daily (person TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, picked INTEGER NOT NULL DEFAULT 0, interested INTEGER NOT NULL DEFAULT 0,
         orders INTEGER NOT NULL DEFAULT 0, revenue REAL NOT NULL DEFAULT 0, due_total INTEGER NOT NULL DEFAULT 0, due_done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (person, day))");
+    if (!in_array('kind', array_column($pdo->query('PRAGMA table_info(ct_call)')->fetchAll(), 'name'), true)) { $pdo->exec("ALTER TABLE ct_call ADD COLUMN kind TEXT NOT NULL DEFAULT ''"); }
     $pdo->exec("CREATE TABLE IF NOT EXISTS ct_dnc (phone TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '')");
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_p ON ct_call (person, phone, cat, day, rown)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS ct_call_d ON ct_call (person, day)');
@@ -205,16 +209,18 @@ function ct_person_for(array $u): string
 /** What this caller actually did on a day, read from their sheet. */
 function ct_day_stats(string $person, string $day): array
 {
-    $st = db()->prepare("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day = ? AND cat != 'todo' GROUP BY cat");
+    ct_sync_proformas();
+    $st = db()->prepare("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day = ? AND cat != 'todo' AND hint NOT LIKE 'pf:%' GROUP BY cat");
     $st->execute([$person, $day]);
     $c = array_fill_keys(array_keys(CT_CATS), 0);
     foreach ($st->fetchAll() as $r) { $c[$r['cat']] = (int)$r['n']; }
     $calls = array_sum($c);
+    $pfo = db()->prepare("SELECT COUNT(*) FROM ct_call WHERE person = ? AND day = ? AND hint LIKE 'pf:%'"); $pfo->execute([$person, $day]); $pfo = (int)$pfo->fetchColumn();
     return [
         'calls' => $calls,
         'picked' => $c['deal'] + $c['hot'] + $c['connected'] + $c['callback'] + $c['notint'],
         'interested' => $c['deal'] + $c['hot'] + $c['connected'],
-        'orders' => $c['deal'],
+        'orders' => $c['deal'] + $pfo,
         'noans' => $c['noanswer'] + $c['off'] + $c['wrong'],
     ];
 }
@@ -258,7 +264,7 @@ const CT_REMARKS = [
     'Wrong Number' => ['wrong', null], 'Business Closed' => ['wrong', null], 'Owner Unavailable' => ['callback', 1],
 ];
 
-function ct_app_save(string $person, string $day, string $name, string $phone, string $city, string $remark, string $note, string $due): string
+function ct_app_save(string $person, string $day, string $name, string $phone, string $city, string $remark, string $note, string $due, string $kind = ''): string
 {
     $pdo = db();
     if (!isset(CT_REMARKS[$remark])) { return 'Choose a remark.'; }
@@ -269,32 +275,98 @@ function ct_app_save(string $person, string $day, string $name, string $phone, s
     if ($due !== '' && (!valid_date($due) || $due < $day)) { $due = ''; }
     if ($due === '' && $days !== null) { [$due] = ct_due($cat, $note, $day); $nd = add_days($day, (int)$days); if ($due === '' || $due <= add_days($day, 1)) { $due = $nd; } }
     if ($cat === 'deal') { $due = ''; }
+    $kind = ct_kind_for($person, $ph, $kind);
     $n = (int)$pdo->query("SELECT COALESCE(MAX(rown), 999999) FROM ct_call WHERE person = " . $pdo->quote($person) . " AND rown >= 1000000")->fetchColumn() + 1;
-    $pdo->prepare('INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$person, $day, $n, mb_substr(trim($name), 0, 120), $ph, mb_substr(trim($city), 0, 80), $cat, $remark, mb_substr(trim($note), 0, 300), $due, 'typed in DailyDesk']);
+    $pdo->prepare('INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$person, $day, $n, mb_substr(trim($name), 0, 120), $ph, mb_substr(trim($city), 0, 80), $cat, $remark, mb_substr(trim($note), 0, 300), $due, 'typed in DailyDesk', $kind]);
     return '';
 }
 
 
-/** The day's calling numbers: what the person typed on their Daily report if anything, otherwise worked out from their call log and proformas. */
-function ct_daily_numbers(string $person, string $day, ?int $userId = null): array
+/** Kind of customer for a number: the one given, else the last one this caller recorded for it. */
+function ct_kind_for(string $person, string $phone, string $kind = ''): string
 {
-    $pdo = db();
-    $st = ct_day_stats($person, $day);
-    $rev = 0.0;
-    if ($userId) { foreach (pf_sales($day, $day, $userId) as $r) { $rev += (float)$r['rev']; } }
-    $due = 0;
-    if ($day === today()) {
-        $q = $pdo->prepare("SELECT COUNT(*) FROM (" . ct_cur_sql() . ") x WHERE x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal') AND x.due != '' AND x.due <= ?");
-        $q->execute([$person, $day]); $due = (int)$q->fetchColumn();
-    }
-    $auto = ['calls' => $st['calls'], 'picked' => $st['picked'], 'interested' => $st['interested'], 'orders' => $st['orders'], 'revenue' => $rev, 'due_total' => $due, 'due_done' => $st['calls'], 'note' => '', 'saved' => false];
-    $q = $pdo->prepare('SELECT * FROM ct_daily WHERE person = ? AND day = ?'); $q->execute([$person, $day]);
-    if ($r = $q->fetch()) { return ['calls' => (int)$r['calls'], 'picked' => (int)$r['picked'], 'interested' => (int)$r['interested'], 'orders' => (int)$r['orders'], 'revenue' => (float)$r['revenue'], 'due_total' => (int)$r['due_total'], 'due_done' => (int)$r['due_done'], 'note' => (string)$r['note'], 'saved' => true, 'auto' => $auto]; }
-    $auto['auto'] = $auto;
-    return $auto;
+    $kind = trim($kind);
+    if ($kind !== '' && in_array($kind, CT_KINDS, true)) { return $kind; }
+    $q = db()->prepare("SELECT kind FROM ct_call WHERE person = ? AND phone = ? AND kind != '' ORDER BY day DESC, rown DESC LIMIT 1"); $q->execute([$person, $phone]);
+    return (string)($q->fetchColumn() ?: '');
 }
 
+/** Every active proforma is a won order for the caller who made it: it becomes (or tags) an "Order confirmed" call on that number. Runs on page load; cheap when nothing changed. */
+function ct_sync_proformas(): void
+{
+    static $done = false; if ($done) { return; } $done = true;
+    $pdo = db();
+    try {
+        $users = []; foreach ($pdo->query('SELECT * FROM users')->fetchAll() as $u) { $users[(int)$u['id']] = ct_person_for($u); }
+        $inv = $pdo->query("SELECT id, no, day, seller_id, cust_name, phone, city, total FROM pf_invoice WHERE status = 'active'")->fetchAll();
+        $have = []; foreach ($pdo->query("SELECT rowid r, hint FROM ct_call WHERE hint LIKE 'pf:%' OR hint LIKE 'pftag:%'")->fetchAll() as $h) { $have[(int)substr($h['hint'], strpos($h['hint'], ':') + 1)] = $h; }
+        $live = [];
+        $ins = $pdo->prepare("INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint, kind) VALUES (?,?,?,?,?,?,'deal','Order Confirmed',?,'',?,?)");
+        foreach ($inv as $i) {
+            $p = $users[(int)$i['seller_id']] ?? ''; $ph = ct_phone((string)$i['phone']);
+            $live[(int)$i['id']] = 1;
+            if ($p === '' || $ph === '' || isset($have[(int)$i['id']])) { continue; }
+            $t = $pdo->prepare("SELECT rowid FROM ct_call WHERE person = ? AND phone = ? AND day = ? AND cat = 'deal' AND hint NOT LIKE 'pf%' LIMIT 1"); $t->execute([$p, $ph, $i['day']]);
+            if ($r = $t->fetchColumn()) { $pdo->prepare('UPDATE ct_call SET hint = ? WHERE rowid = ?')->execute(['pftag:' . $i['id'], $r]); continue; }
+            $ins->execute([$p, $i['day'], 2000000 + (int)$i['id'], mb_substr((string)$i['cust_name'], 0, 120), $ph, mb_substr((string)$i['city'], 0, 80), 'Proforma ' . $i['no'] . ' · Rs. ' . number_format((float)$i['total']), 'pf:' . $i['id'], ct_kind_for($p, $ph)]);
+        }
+        foreach ($have as $id => $h) { if (!isset($live[$id]) && str_starts_with($h['hint'], 'pf:')) { $pdo->prepare('DELETE FROM ct_call WHERE rowid = ?')->execute([$h['r']]); } }
+    } catch (Throwable $e) { error_log('ct_sync_proformas: ' . $e->getMessage()); }
+}
+
+/** The matrix: one row per kind of customer for a caller (null = everyone) over a date range. Revenue is the proforma value raised by the caller on that kind of customer. */
+function ct_matrix(?string $person, string $from, string $to): array
+{
+    ct_sync_proformas(); $pdo = db();
+    $z = ['calls' => 0, 'picked' => 0, 'interested' => 0, 'orders' => 0, 'revenue' => 0.0, 'numbers' => 0];
+    $out = []; foreach (array_merge(CT_KINDS, ['Not set']) as $k) { $out[$k] = $z; }
+    $w = $person !== null ? ' AND person = ' . $pdo->quote($person) : '';
+    foreach ($pdo->query("SELECT COALESCE(NULLIF(kind, ''), 'Not set') k, cat, COUNT(*) n, COUNT(DISTINCT person || phone) d FROM ct_call WHERE day BETWEEN " . $pdo->quote($from) . ' AND ' . $pdo->quote($to) . " AND cat != 'todo' AND hint NOT LIKE 'pf:%'$w GROUP BY k, cat")->fetchAll() as $r) {
+        $k = isset($out[$r['k']]) ? $r['k'] : 'Others'; $n = (int)$r['n'];
+        $out[$k]['calls'] += $n; $out[$k]['numbers'] += (int)$r['d'];
+        if (in_array($r['cat'], ['deal', 'hot', 'connected', 'callback', 'notint'], true)) { $out[$k]['picked'] += $n; }
+        if (in_array($r['cat'], ['deal', 'hot', 'connected'], true)) { $out[$k]['interested'] += $n; }
+    }
+    // orders = won numbers (a logged "Order confirmed" or a proforma), counted once each
+    foreach ($pdo->query("SELECT COALESCE(NULLIF(kind, ''), 'Not set') k, COUNT(DISTINCT person || phone) n FROM ct_call WHERE day BETWEEN " . $pdo->quote($from) . ' AND ' . $pdo->quote($to) . " AND cat = 'deal'$w GROUP BY k")->fetchAll() as $r) { $k = isset($out[$r['k']]) ? $r['k'] : 'Others'; $out[$k]['orders'] += (int)$r['n']; }
+    $users = []; foreach ($pdo->query('SELECT * FROM users')->fetchAll() as $u) { $users[(int)$u['id']] = ct_person_for($u); }
+    foreach ($pdo->query('SELECT seller_id, phone, total FROM pf_invoice WHERE status = ' . $pdo->quote('active') . ' AND day BETWEEN ' . $pdo->quote($from) . ' AND ' . $pdo->quote($to))->fetchAll() as $i) {
+        $p = $users[(int)$i['seller_id']] ?? ''; if ($p === '' || ($person !== null && $p !== $person)) { continue; }
+        $k = ct_kind_for($p, ct_phone((string)$i['phone'])) ?: 'Not set'; $out[$k]['revenue'] += (float)$i['total'];
+    }
+    foreach ($out as $k => $v) { if (!$v['calls'] && !$v['orders'] && !$v['revenue']) { unset($out[$k]); } }
+    return $out;
+}
+
+/** Renders the matrix as a table. */
+function ct_matrix_html(array $m): string
+{
+    if (!$m) { return '<div class="muted" style="padding:10px 14px">No calls yet.</div>'; }
+    $t = ['calls' => 0, 'picked' => 0, 'interested' => 0, 'orders' => 0, 'revenue' => 0.0];
+    $h = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="color:#667085;font-size:12px"><th style="text-align:left;padding:6px 10px">Customer type</th><th>Calls</th><th>Picked up</th><th>Interested</th><th>Orders</th><th>Call to order</th><th style="text-align:right;padding-right:10px">Revenue</th></tr>';
+    foreach ($m as $k => $v) {
+        foreach ($t as $f => $_) { $t[$f] += $v[$f]; }
+        $h .= '<tr style="border-top:1px solid #E5E7EB;text-align:center"><td style="text-align:left;padding:6px 10px">' . h($k) . '</td><td>' . $v['calls'] . '</td><td>' . $v['picked'] . '</td><td>' . $v['interested'] . '</td><td><b>' . $v['orders'] . '</b></td><td>' . ($v['calls'] ? round($v['orders'] * 100 / $v['calls'], 1) . '%' : '-') . '</td><td style="text-align:right;padding-right:10px">Rs. ' . number_format($v['revenue']) . '</td></tr>';
+    }
+    return $h . '<tr style="border-top:2px solid #E5E7EB;text-align:center;font-weight:600"><td style="text-align:left;padding:6px 10px">Total</td><td>' . $t['calls'] . '</td><td>' . $t['picked'] . '</td><td>' . $t['interested'] . '</td><td>' . $t['orders'] . '</td><td>' . ($t['calls'] ? round($t['orders'] * 100 / $t['calls'], 1) . '%' : '-') . '</td><td style="text-align:right;padding-right:10px">Rs. ' . number_format($t['revenue']) . '</td></tr></table></div>';
+}
+
+/** The day's calling numbers, always worked out from the Daily call sheet (calls) and the proformas (orders and revenue). Nothing is typed by hand. */
+function ct_daily_numbers(string $person, string $day, ?int $userId = null): array
+{
+    ct_sync_proformas(); $pdo = db();
+    $st = ct_day_stats($person, $day);
+    $rev = 0.0; if ($userId) { foreach (pf_sales($day, $day, $userId) as $r) { $rev += (float)$r['rev']; } }
+    $d = $pdo->prepare("SELECT COUNT(*) FROM ct_call c WHERE c.person = ? AND c.day = ? AND c.cat != 'todo' AND c.hint NOT LIKE 'pf:%' AND EXISTS (SELECT 1 FROM ct_call p WHERE p.person = c.person AND p.phone = c.phone AND p.cat != 'todo' AND p.due != '' AND p.due <= c.day AND p.day < c.day)");
+    $d->execute([$person, $day]); $done = (int)$d->fetchColumn();
+    $due = $done;
+    if ($day === today()) {
+        $q = $pdo->prepare("SELECT COUNT(*) FROM (" . ct_cur_sql() . ") x WHERE x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal') AND x.due != '' AND x.due <= ?");
+        $q->execute([$person, $day]); $due = $done + (int)$q->fetchColumn();
+    }
+    return ['calls' => $st['calls'], 'picked' => $st['picked'], 'interested' => $st['interested'], 'orders' => $st['orders'], 'revenue' => $rev, 'due_total' => $due, 'due_done' => $done, 'note' => '', 'saved' => false];
+}
 
 /* ---------- calling-CRM extras: targets, WhatsApp templates, call script, do-not-call, leaderboard ---------- */
 const CT_WA_DEFAULT = "Intro|Hello {name}, this is {me} from Denzour Nutrition. We supply protein, pre-workout and sports nutrition to gyms and supplement stores. Can I share our catalogue and dealer rates?\nCatalogue|Hi {name}, sharing the Denzour Nutrition product catalogue with dealer prices. Please check and tell me which products you would like to start with.\nFollow-up|Hi {name}, following up on our call. Do you want me to send the proforma invoice for your order?\nThanks|Thank you {name}! Your order is noted. I will share the payment details shortly.";
@@ -325,14 +397,16 @@ function ct_dnc_has(string $phone): bool { $q = db()->prepare('SELECT 1 FROM ct_
 /** This month's board: every caller's calls, interested, orders and proforma revenue. */
 function ct_month_board(string $from, string $to): array
 {
-    $pdo = db(); $uid = [];
+    ct_sync_proformas(); $pdo = db(); $uid = [];
     foreach ($pdo->query('SELECT * FROM users WHERE active = 1')->fetchAll() as $u) { $p = ct_person_for($u); if ($p !== '' && !isset($uid[$p])) { $uid[$p] = (int)$u['id']; } }
     $rows = [];
     foreach (ct_callers() as $c) {
-        $q = $pdo->prepare("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day BETWEEN ? AND ? AND cat != 'todo' GROUP BY cat"); $q->execute([$c, $from, $to]);
+        $q = $pdo->prepare("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day BETWEEN ? AND ? AND cat != 'todo' AND hint NOT LIKE 'pf:%' GROUP BY cat"); $q->execute([$c, $from, $to]);
         $k = array_fill_keys(array_keys(CT_CATS), 0); foreach ($q->fetchAll() as $r) { $k[$r['cat']] = (int)$r['n']; }
+        $calls = array_sum($k);
+        $po = $pdo->prepare("SELECT COUNT(*) FROM ct_call WHERE person = ? AND day BETWEEN ? AND ? AND hint LIKE 'pf:%'"); $po->execute([$c, $from, $to]); $k['deal'] += (int)$po->fetchColumn();
         $rev = 0.0; if (isset($uid[$c])) { foreach (pf_sales($from, $to, $uid[$c]) as $r) { $rev += (float)$r['rev']; } }
-        $rows[] = ['person' => $c, 'calls' => array_sum($k), 'interested' => $k['deal'] + $k['hot'] + $k['connected'], 'orders' => $k['deal'], 'revenue' => $rev];
+        $rows[] = ['person' => $c, 'calls' => $calls, 'interested' => $k['deal'] + $k['hot'] + $k['connected'], 'orders' => $k['deal'], 'revenue' => $rev];
     }
     usort($rows, fn($a, $b) => [$b['revenue'], $b['orders'], $b['calls']] <=> [$a['revenue'], $a['orders'], $a['calls']]);
     return $rows;

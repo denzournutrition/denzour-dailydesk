@@ -32,6 +32,8 @@ $leadUrl = fn(array $r) => url('mycalls', array_filter(['tab' => 'call', 'lead' 
     <?php $mn = trim(preg_replace('/^(md|mr|ms)\.?\s+/i', '', (string)$me['name'])); $tpl = ct_wa_templates(); ?>
     <?php if ($tpl): ?><span class="cd-lb">SEND ON WHATSAPP</span><div class="cd-rem"><?php foreach ($tpl as [$tl, $tt]): ?><a class="cd-ch" style="padding:3px 10px;text-decoration:none;border:1px solid var(--ln)" target="_blank" rel="noopener" href="<?= h($wa($ph) . '?text=' . rawurlencode(ct_fill_text($tt, $lead['name'], $mn))) ?>"><?= h($tl) ?></a><?php endforeach; ?></div><?php endif; ?>
     <details style="margin-top:14px"><summary class="cd-lb" style="cursor:pointer;display:inline-block">CALL SCRIPT</summary><div style="white-space:pre-wrap;font-size:13px;background:var(--hv);border-radius:6px;padding:10px 12px"><?= h(ct_fill_text(ct_script(), $lead['name'], $mn)) ?></div></details>
+    <span class="cd-lb">CUSTOMER TYPE</span>
+    <div class="cd-rem"><?php $lk = (string)($lead['kind'] ?? ''); foreach (CT_KINDS as $k): ?><label><input type="radio" name="kind" value="<?= h($k) ?>" <?= $lk === $k ? 'checked' : '' ?>><span><?= h($k) ?></span></label><?php endforeach; ?></div>
     <span class="cd-lb">HOW DID THE CALL GO? (PICK ONE)</span>
     <div class="cd-rem"><?php foreach (array_keys(CT_REMARKS) as $r): ?><label><input type="radio" name="remark" value="<?= h($r) ?>" required><span><?= h($r) ?></span></label><?php endforeach; ?></div>
     <span class="cd-lb">NOTE</span><textarea class="cd-in" name="note" rows="2" maxlength="300" placeholder="What did they say?"></textarea>

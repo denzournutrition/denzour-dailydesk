@@ -11,6 +11,7 @@ if ($person === '') {
     echo '<div class="card"><h1>Not allowed</h1><p class="muted">My calls is for the offline calling team.</p><p><a class="btn" href="' . h(home_for($me)) . '">Back</a></p></div>';
     layout_foot(); exit;
 }
+ct_sync_proformas();
 $tab = in_array($_GET['tab'] ?? '', ['call', 'search', 'sheet'], true) ? (string)$_GET['tab'] : 'today';
 $day = valid_date($_GET['d'] ?? '') && $_GET['d'] <= $today && $_GET['d'] >= add_days($today, -14) ? (string)$_GET['d'] : $today;
 $who = $isAdmin ? $person : null;
@@ -21,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
     $act = (string)($_POST['action'] ?? '');
     if ($act === 'add') {
-        $err = ct_app_save($person, (string)($_POST['day'] ?? $day), (string)($_POST['name'] ?? ''), (string)($_POST['phone'] ?? ''), (string)($_POST['city'] ?? ''), (string)($_POST['remark'] ?? ''), (string)($_POST['note'] ?? ''), (string)($_POST['due'] ?? ''));
+        $err = ct_app_save($person, (string)($_POST['day'] ?? $day), (string)($_POST['name'] ?? ''), (string)($_POST['phone'] ?? ''), (string)($_POST['city'] ?? ''), (string)($_POST['remark'] ?? ''), (string)($_POST['note'] ?? ''), (string)($_POST['due'] ?? ''), (string)($_POST['kind'] ?? ''));
         flash($err === '' ? 'ok' : 'error', $err === '' ? 'Call saved.' . (isset($_POST['next']) ? ' Next lead is ready.' : '') : $err);
         if ($err !== '' && isset($_POST['next'])) { redirect(url('mycalls', array_filter(['tab' => 'call', 'lead' => (string)($_POST['phone'] ?? ''), 'who' => $who]))); }
     } elseif ($act === 'sheet') {
@@ -32,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ph = $f('phone', $i); $rm = $f('remark', $i);
             if ($ph === '' && $f('name', $i) === '' && $rm === '') { continue; }
             if ($rm !== '') {
-                $err = ct_app_save($person, $sd, $f('name', $i), $ph, $f('city', $i), $rm, $f('note', $i), $f('due', $i));
+                $err = ct_app_save($person, $sd, $f('name', $i), $ph, $f('city', $i), $rm, $f('note', $i), $f('due', $i), $f('kind', $i));
                 if ($err === '') { $okc++; } else { $bad[] = 'Row ' . ($i + 1) . ': ' . $err; }
             } else {
                 $p10 = ct_phone($ph);
@@ -40,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ex = $pdo->prepare('SELECT 1 FROM ct_call WHERE phone = ?'); $ex->execute([$p10]);
                 if ($ex->fetchColumn()) { $bad[] = 'Row ' . ($i + 1) . ': ' . $p10 . ' is already in the system (add a remark to log a call).'; continue; }
                 $n = (int)$pdo->query("SELECT COALESCE(MAX(rown), 999999) FROM ct_call WHERE person = " . $pdo->quote($person) . " AND rown >= 1000000")->fetchColumn() + 1;
-                $pdo->prepare("INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint) VALUES (?, '', ?, ?, ?, ?, 'todo', '', '', '', 'added in sheet')")->execute([$person, $n, mb_substr($f('name', $i), 0, 120), $p10, mb_substr($f('city', $i), 0, 80)]); $okl++;
+                $pdo->prepare("INSERT INTO ct_call (person, day, rown, name, phone, city, cat, disp, remark, due, hint, kind) VALUES (?, '', ?, ?, ?, ?, 'todo', '', '', '', 'added in sheet', ?)")->execute([$person, $n, mb_substr($f('name', $i), 0, 120), $p10, mb_substr($f('city', $i), 0, 80), ct_kind_for($person, $p10, $f('kind', $i))]); $okl++;
             }
         }
         flash($bad ? 'error' : 'ok', ($okc ? $okc . ' calls saved. ' : '') . ($okl ? $okl . ' numbers added to call later. ' : '') . implode(' ', array_slice($bad, 0, 5)));
@@ -59,7 +60,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $cat = CT_CATS; $wa = fn(string $p) => 'https://wa.me/91' . preg_replace('/\D/', '', $p);
 $st = ct_day_stats($person, $today);
 $mFrom = substr($today, 0, 7) . '-01';
-$mc = array_column($q("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day >= ? AND day <= ? AND cat != 'todo' GROUP BY cat", [$person, $mFrom, $today]), 'n', 'cat');
+$mc = array_column($q("SELECT cat, COUNT(*) n FROM ct_call WHERE person = ? AND day >= ? AND day <= ? AND cat != 'todo' AND hint NOT LIKE 'pf:%' GROUP BY cat", [$person, $mFrom, $today]), 'n', 'cat');
+$mOrders = (int)($mc['deal'] ?? 0) + (int)$q("SELECT COUNT(*) n FROM ct_call WHERE person = ? AND day >= ? AND day <= ? AND hint LIKE 'pf:%'", [$person, $mFrom, $today])[0]['n'];
 $cur = ct_cur_sql();
 $open = "x.person = ? AND x.cat NOT IN ('notint','wrong','todo','deal') AND x.phone NOT IN (SELECT phone FROM ct_dnc)";
 $overdue = $q("SELECT * FROM ($cur) x WHERE $open AND x.due != '' AND x.due < ? ORDER BY x.due DESC, x.day DESC LIMIT 40", [$person, $today]); // newest first; the old backlog sits behind "show all"
@@ -102,7 +104,7 @@ layout_head('My calls');
   <a class="cd-btn" href="<?= h(url('mycalls', array_filter(['tab' => 'sheet', 'who' => $who]))) ?>">Daily call sheet</a><a class="cd-btn p" href="<?= h(url('proforma', ['id' => 'new'])) ?>">+ New proforma</a></div></div>
 <div class="cd-strip">
   <?= $kpi('Calls today', (string)$st['calls'], $st['picked'] . ' picked up') ?><?= $kpi('Interested', (string)$st['interested']) ?><?= $kpi('Orders pending', (string)$pending, 'order or payment pending') ?>
-  <?= $kpi('Orders today', (string)$st['orders']) ?><?= $kpi('Calls this month', (string)array_sum($mc), ((int)($mc['deal'] ?? 0)) . ' orders') ?>
+  <?= $kpi('Orders today', (string)$st['orders']) ?><?= $kpi('Calls this month', (string)array_sum($mc), $mOrders . ' orders') ?>
   <?= $isAdmin ? '' : $kpi('My sale this month', 'Rs. ' . pf_num((float)($sale['rev'] ?? 0)), 'Rs. ' . pf_num((float)($sale['appr'] ?? 0)) . ' approved · Rs. ' . pf_num((float)($sale['pend'] ?? 0)) . ' waiting') ?></div>
 <?php
 if ($tab === 'call') { require __DIR__ . '/mycalls_call.php'; }

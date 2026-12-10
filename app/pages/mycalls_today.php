@@ -7,7 +7,7 @@ $group = function (string $title, string $cls, array $rows, int $total = 0) use 
     foreach ($rows as $r) {
         $diff = (int)round((strtotime($today) - strtotime($r['due'])) / 86400);
         $chip = $r['due'] < $today ? '<span class="cd-ch bad">Overdue ' . $diff . 'd</span>' : ($r['due'] === $today ? '<span class="cd-ch warn">Today</span>' : '<span class="cd-ch">' . h(date('D j M', strtotime($r['due']))) . '</span>');
-        echo '<div class="cd-row"><div class="w"><b>' . h($r['name'] !== '' ? $r['name'] : $r['phone']) . '</b> <small>' . h($r['city']) . '</small><span class="l">' . h($lbl($r)) . ($r['remark'] !== '' ? ' · ' . h(mb_substr($r['remark'], 0, 90)) : '') . ' · ' . h(fmt_date($r['day'])) . '</span></div>'
+        echo '<div class="cd-row"><div class="w"><b>' . h($r['name'] !== '' ? $r['name'] : $r['phone']) . '</b> <small>' . h($r['city']) . '</small><span class="l">' . ($r['kind'] !== '' ? h($r['kind']) . ' · ' : '') . h($lbl($r)) . ($r['remark'] !== '' ? ' · ' . h(mb_substr($r['remark'], 0, 90)) : '') . ' · ' . h(fmt_date($r['day'])) . '</span></div>'
             . $chip . '<a class="cd-ic c" href="tel:+91' . h($r['phone']) . '" title="Call">Call</a><a class="cd-ic" href="' . h($wa($r['phone'])) . '" target="_blank" rel="noopener" title="WhatsApp">WA</a>'
             . '<a class="cd-ic" href="' . h(url('mycalls', array_filter(['tab' => 'call', 'lead' => $r['phone'], 'who' => $who]))) . '" title="Log this call">Log</a></div>';
     }
@@ -19,6 +19,8 @@ $recent = $q('SELECT i.id, i.no, i.cust_name, i.total, COALESCE((SELECT SUM(amou
   <?php if (!$fu): ?><div class="cd-p"><div class="cd-row"><div class="w"><b>No follow-ups due.</b><span class="l">Open Call mode to start on numbers you have not called yet.</span></div><a class="cd-btn p" href="<?= h(url('mycalls', array_filter(['tab' => 'call', 'who' => $who]))) ?>">Start calling</a></div></div><?php endif; ?>
   <div class="cd-p"><?php $group('Overdue', 'red', $overdue, $overdueAll); $group('Due today', 'amb', $dueToday); $group('Next 7 days', '', $next7); ?></div>
 
+  <div class="cd-p"><h3>THIS MONTH BY CUSTOMER TYPE <span style="font-weight:400">(<?= h($person) ?>)</span></h3><?= ct_matrix_html(ct_matrix($person, $mFrom, $today)) ?></div>
+
   <details class="cd-p" id="callform" <?= isset($_GET['name']) || isset($_GET['phone']) ? 'open' : '' ?>><summary style="padding:10px 14px;cursor:pointer;font-weight:600">Add a call I made earlier (or missed days)</summary>
   <form method="post" action="<?= h($self) ?>" style="padding:0 14px 14px"><?= csrf_field() ?><input type="hidden" name="action" value="add">
     <div class="upform" style="flex-wrap:wrap;gap:10px">
@@ -26,6 +28,7 @@ $recent = $q('SELECT i.id, i.no, i.cust_name, i.total, COALESCE((SELECT SUM(amou
       <label class="field grow"><span>Shop / customer</span><input name="name" value="<?= h((string)($_GET['name'] ?? '')) ?>" maxlength="120"></label>
       <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="<?= h((string)($_GET['phone'] ?? '')) ?>" required></label>
       <label class="field"><span>City</span><input name="city" value="<?= h((string)($_GET['city'] ?? '')) ?>" maxlength="80"></label>
+      <label class="field"><span>Customer type</span><select name="kind"><option value="">Same as before</option><?php foreach (CT_KINDS as $k): ?><option><?= h($k) ?></option><?php endforeach; ?></select></label>
       <label class="field"><span>Remark</span><select name="remark" required><option value="">Choose…</option><?php foreach (array_keys(CT_REMARKS) as $r): ?><option><?= h($r) ?></option><?php endforeach; ?></select></label>
       <label class="field"><span>Call again on</span><input type="date" name="due" min="<?= h($day) ?>"></label>
       <label class="field grow"><span>Note</span><input name="note" maxlength="300"></label><button class="cd-btn p" type="submit">Save call</button></div></form></details>
