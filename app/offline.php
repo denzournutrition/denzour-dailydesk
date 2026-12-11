@@ -49,3 +49,10 @@ function pf_team_ids(array $u): ?array
     return array_map(fn($m) => (int)$m['id'], om_members($u));
 }
 function pf_team_has(array $u, int $sellerId): bool { $t = pf_team_ids($u); return $t === null || in_array($sellerId, $t, true); }
+
+/** The user row behind a caller name (as shown on the boards), or null. */
+function om_user_for_person(string $person): ?array
+{
+    foreach (db()->query('SELECT * FROM users WHERE active = 1')->fetchAll() as $u) { if (ct_person_for($u) === $person) { return $u; } }
+    return null;
+}

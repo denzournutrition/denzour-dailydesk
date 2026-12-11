@@ -206,7 +206,7 @@ $inrf = fn($v) => inr((float)$v);
 </section>
 
 <?php
-/* Offline calling team (proformas + calls): every caller, same period as the page */
+/* Offline team (proformas + calls): every caller, same period as the page */
 $ofRows = ct_month_board($sFrom, $sTo);
 $apS = "COALESCE((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'approved'), 0)";
 $ofq = $pdo->prepare("SELECT COUNT(*) n, COALESCE(SUM(i.total),0) rev, COALESCE(SUM($apS),0) appr FROM pf_invoice i WHERE i.status = 'active' AND i.pi_ok = 1 AND i.day BETWEEN ? AND ?"); $ofq->execute([$sFrom, $sTo]); $ofS = $ofq->fetch();
@@ -215,16 +215,16 @@ $ofM = ct_matrix(null, $sFrom, $sTo);
 $ofC = array_sum(array_column($ofRows, 'calls')); $ofI = array_sum(array_column($ofRows, 'interested')); $ofO = array_sum(array_column($ofRows, 'orders'));
 $ofSch = $pdo->prepare("SELECT scheme, COUNT(*) n, SUM(total) rev FROM pf_invoice WHERE scheme != '' AND status = 'active' AND pi_ok = 1 AND day BETWEEN ? AND ? GROUP BY scheme ORDER BY rev DESC"); $ofSch->execute([$sFrom, $sTo]); $ofSch = $ofSch->fetchAll();
 ?>
-<h2 class="sechead" id="offline">Offline calling team</h2>
+<h2 class="sechead" id="offline">Offline team</h2>
 <section class="card">
-  <div class="card__h"><h2>Sales and key numbers</h2><span class="muted tiny"><?= h($P['label']) ?> · approved proformas only</span><a class="btn btn--ghost btn--sm" href="<?= h(url('teamdesk')) ?>">Offline manager desk</a></div>
+  <div class="card__h"><h2>Sales and key numbers</h2><span class="muted tiny"><?= h($P['label']) ?> · approved proformas only · click a name for everything about that person</span><a class="btn btn--ghost btn--sm" href="<?= h(url('teamdesk')) ?>">Offline manager desk</a></div>
   <div class="om-k" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0">
     <?php foreach ([['Offline sales (proformas)', inr((float)$ofS['rev']), (int)$ofS['n'] . ' proformas'], ['Payment approved', inr((float)$ofS['appr']), $ofS['rev'] > 0 ? round($ofS['appr'] * 100 / $ofS['rev']) . '% collected' : ''], ['Waiting PI approval', inr((float)$ofW['s']), (int)$ofW['n'] . ' proformas, not counted'], ['Calls', number_format($ofC), ''], ['Interested', number_format($ofI), $ofC ? round($ofI * 100 / $ofC) . '% of calls' : ''], ['Orders', number_format($ofO), $ofC ? round($ofO * 100 / $ofC, 1) . '% of calls' : '']] as [$l, $v, $sb]): ?>
     <div style="background:var(--card,#fff);border:1px solid #D8E2EE;border-radius:14px;padding:14px"><span class="muted tiny"><?= h($l) ?></span><div style="font-size:22px;font-weight:700"><?= h($v) ?></div><span class="muted tiny"><?= h($sb) ?></span></div>
     <?php endforeach; ?>
   </div>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th class="r">Calls</th><th class="r">Interested</th><th class="r">Orders</th><th class="r">Sales</th></tr></thead><tbody>
-  <?php foreach ($ofRows as $r): ?><tr><td><strong><?= h($r['person']) ?></strong></td><td class="r"><?= (int)$r['calls'] ?></td><td class="r"><?= (int)$r['interested'] ?></td><td class="r"><?= (int)$r['orders'] ?></td><td class="r"><?= h(inr((float)$r['revenue'])) ?></td></tr><?php endforeach; ?>
+  <?php foreach ($ofRows as $r): ?><tr><td><strong><?php $ou = om_user_for_person($r['person']); echo $ou ? '<a href="' . h(url('teamdesk', ['m' => $ou['id']])) . '">' . h($r['person']) . '</a>' : h($r['person']); ?></strong></td><td class="r"><?= (int)$r['calls'] ?></td><td class="r"><?= (int)$r['interested'] ?></td><td class="r"><?= (int)$r['orders'] ?></td><td class="r"><?= h(inr((float)$r['revenue'])) ?></td></tr><?php endforeach; ?>
   </tbody></table></div>
 </section>
 <section class="card"><div class="card__h"><h2>By customer type</h2><span class="muted tiny">calls, pick-ups, interest and orders</span></div><?= ct_matrix_html(array_filter($ofM, fn($v) => $v['calls'] || $v['orders'])) ?></section>
