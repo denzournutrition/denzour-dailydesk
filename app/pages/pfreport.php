@@ -4,7 +4,7 @@ defined('DD') or exit;
    Callers see only their own proformas; managers, admin and the CEO see everyone. */
 $pdo = db(); $me = user();
 if (!pf_can_use($me)) { http_response_code(403); layout_head('Not allowed'); echo '<div class="card"><h1>Not allowed</h1></div>'; layout_foot(); exit; }
-$all = pf_sees_all($me);
+$all = pf_sees_all($me) || om_is_manager($me); $tm = pf_team_ids($me); $tmSql = $tm !== null && $all ? ' AND i.seller_id IN (' . ($tm ? implode(',', $tm) : '0') . ')' : '';
 $TABS = ['dash' => 'Dashboard', 'revenue' => 'Revenue / MTD', 'products' => 'Product sales', 'customers' => 'Top customers', 'payments' => 'Payments', 'geo' => 'Geography', 'sellers' => 'Sellers', 'daily' => 'Daily tracker'];
 $v = isset($TABS[$_GET['v'] ?? '']) ? $_GET['v'] : 'dash';
 if (!$all && $v === 'sellers') { $v = 'dash'; }
@@ -12,7 +12,7 @@ $P = period_pick(); $f = $P['from']; $t = $P['to'];
 $sid = $all ? (int)($_GET['seller'] ?? 0) : (int)$me['id'];
 $noRto = !isset($_GET['inc_rto']);
 $q = function (string $sql, array $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); };
-$W = " i.pi_ok = 1 AND i.day BETWEEN ? AND ?" . ($sid ? ' AND i.seller_id = ' . $sid : '') . ($noRto ? " AND i.status = 'active'" : " AND i.status <> 'cancelled'");
+$W = " i.pi_ok = 1$tmSql AND i.day BETWEEN ? AND ?" . ($sid ? ' AND i.seller_id = ' . $sid : '') . ($noRto ? " AND i.status = 'active'" : " AND i.status <> 'cancelled'");
 $A = [$f, $t];
 $apprSql = "COALESCE((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'approved'), 0)";
 $pendSql = "COALESCE((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'pending'), 0)";
@@ -99,7 +99,7 @@ $keep = ['v' => $v, 'seller' => $sid && $all ? $sid : null];
 <?php else: ?><div style="margin:0 0 12px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end"><?= period_bar('pfreport', $P, array_filter($keep, fn($x) => $x !== null) + ($noRto ? [] : ['inc_rto' => 1])) ?>
 <form method="get" class="filters" style="margin:0"><input type="hidden" name="p" value="pfreport"><input type="hidden" name="v" value="<?= h($v) ?>"><input type="hidden" name="range" value="<?= h($P['key']) ?>"><input type="hidden" name="from" value="<?= h($f) ?>"><input type="hidden" name="to" value="<?= h($t) ?>"><input type="hidden" name="month" value="<?= h($P['month']) ?>">
 <?php endif; ?>
-  <?php if ($all): ?><select name="seller" data-autosubmit><option value="0">All sellers</option><?php foreach ($q('SELECT DISTINCT seller_id, seller FROM pf_invoice ORDER BY seller') as $s): ?><option value="<?= (int)$s['seller_id'] ?>" <?= $sid === (int)$s['seller_id'] ? 'selected' : '' ?>><?= h($s['seller']) ?></option><?php endforeach; ?></select><?php endif; ?>
+  <?php if ($all): ?><select name="seller" data-autosubmit><option value="0">All sellers</option><?php foreach (array_filter($q('SELECT DISTINCT seller_id, seller FROM pf_invoice ORDER BY seller'), fn($r) => $tm === null || in_array((int)$r['seller_id'], $tm, true)) as $s): ?><option value="<?= (int)$s['seller_id'] ?>" <?= $sid === (int)$s['seller_id'] ? 'selected' : '' ?>><?= h($s['seller']) ?></option><?php endforeach; ?></select><?php endif; ?>
   <?php if ($v === 'customers'): ?><select name="sort" data-autosubmit><option value="high">High to low</option><option value="low" <?= ($_GET['sort'] ?? '') === 'low' ? 'selected' : '' ?>>Low to high</option></select><?php endif; ?>
   <?php if ($v === 'payments'): ?><select name="st" data-autosubmit><option value="">All payments</option><?php foreach (['pending' => 'Waiting', 'approved' => 'Approved', 'rejected' => 'Sent back'] as $k => $l): ?><option value="<?= $k ?>" <?= ($_GET['st'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select><?php endif; ?>
   <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="inc_rto" value="1" <?= $noRto ? '' : 'checked' ?> data-autosubmit> Include RTO</label></form>

@@ -40,3 +40,12 @@ function pf_schemes_live(): array
     }
     return $o;
 }
+
+/** Seller ids a person may see and edit proformas for: null = everyone (admin / CEO / dashboard access), otherwise the manager's team. */
+function pf_team_ids(array $u): ?array
+{
+    if (pf_sees_all($u)) { return null; }
+    if (!om_is_manager($u)) { return [(int)$u['id']]; }
+    return array_map(fn($m) => (int)$m['id'], om_members($u));
+}
+function pf_team_has(array $u, int $sellerId): bool { $t = pf_team_ids($u); return $t === null || in_array($sellerId, $t, true); }

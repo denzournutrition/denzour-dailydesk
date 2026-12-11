@@ -445,6 +445,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         }
         if (pf_is_finance($u)) { $desks[] = ['pfapprove', 'Payment approval', 'check', pf_pending_count()]; }
         if (om_is_manager($u) && !om_is_admin($u)) { array_unshift($desks, ['teamdesk', 'Offline manager desk', 'users']); }
+        if (om_is_manager($u) && !om_is_admin($u) && !pf_sees_all($u)) { $desks[] = ['proforma', 'Team proformas', 'list']; }
         if (pf_is_manager($u)) { $desks[] = ['pfproducts', 'Products & MRP', 'bag']; }
         if (can_ecom_desk($u)) {
             $desks[] = ['ecomdesk', 'E-commerce desk', 'bag'];

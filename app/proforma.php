@@ -36,8 +36,8 @@ function pf_migrate(PDO $pdo): void
 
 /** Who may see every proforma: admins, CEO and people given dashboard access. Everyone else sees only their own. */
 function pf_sees_all(array $u): bool { return in_array($u['role'] ?? '', ['admin', 'ceo'], true) || !empty($u['dash_access']); }
-function pf_can_use(array $u): bool { return pf_sees_all($u) || ct_person_for($u) !== ''; }
-function pf_can_edit(array $u, array $inv): bool { return in_array($u['role'] ?? '', ['admin'], true) || (int)$inv['seller_id'] === (int)$u['id'] || (int)$inv['created_by'] === (int)$u['id']; }
+function pf_can_use(array $u): bool { return pf_sees_all($u) || om_is_manager($u) || ct_person_for($u) !== ''; }
+function pf_can_edit(array $u, array $inv): bool { return in_array($u['role'] ?? '', ['admin'], true) || (int)$inv['seller_id'] === (int)$u['id'] || (int)$inv['created_by'] === (int)$u['id'] || (om_is_manager($u) && pf_team_has($u, (int)$inv['seller_id'])); }
 
 function pf_next_no(): string
 {
@@ -139,7 +139,7 @@ function pf_save(array $in, array $u, int $id = 0): array
     $c = pf_calc($items, $adv, $state, $card);
     if ($adv > $c['payable'] + 0.01) { return [0, 'Payments are more than the amount payable (Rs. ' . pf_inr($c['payable']) . ($card ? ' including the ' . PF_CARD_FEE . '% credit card charge' : '') . ').']; }
     $sellerId = (int)($in['seller_id'] ?? 0); $sellerName = '';
-    if (pf_sees_all($u) && $sellerId > 0) { $st = $pdo->prepare('SELECT id, name FROM users WHERE id = ? AND active = 1'); $st->execute([$sellerId]); if ($r = $st->fetch()) { $sellerName = (string)$r['name']; } else { $sellerId = 0; } }
+    if ($sellerId > 0 && $sellerId !== (int)$u['id'] && pf_team_has($u, $sellerId) || (pf_sees_all($u) && $sellerId > 0)) { $st = $pdo->prepare('SELECT id, name FROM users WHERE id = ? AND active = 1'); $st->execute([$sellerId]); if ($r = $st->fetch()) { $sellerName = (string)$r['name']; } else { $sellerId = 0; } }
     if ($sellerId <= 0 || $sellerName === '') { $sellerId = (int)$u['id']; $sellerName = (string)$u['name']; }
     $status = isset(PF_STATUS[$in['status'] ?? '']) ? $in['status'] : 'active';
     $day = valid_date((string)($in['day'] ?? '')) ? (string)$in['day'] : today();
@@ -157,7 +157,7 @@ function pf_save(array $in, array $u, int $id = 0): array
             $pdo->prepare('INSERT INTO pf_invoice (no, placed_at, prepared_by, created_by, day, seller_id, seller, cust_name, phone, email, gstin, address, pin, city, district, state, certificate, sample, notes, mrp_total, total, advance, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute(array_merge([$no, date('Y-m-d H:i:s'), (string)$u['name'], (int)$u['id']], $f, [date('Y-m-d H:i:s')]));
             $id = (int)$pdo->lastInsertId();
-            $pdo->prepare('UPDATE pf_invoice SET pi_ok = CASE WHEN (SELECT reports_to FROM users WHERE id = ?) > 0 THEN 0 ELSE 1 END WHERE id = ?')->execute([$sellerId, $id]);
+            $pdo->prepare('UPDATE pf_invoice SET pi_ok = CASE WHEN CAST(? AS INTEGER) = 1 THEN 1 WHEN (SELECT reports_to FROM users WHERE id = ?) > 0 THEN 0 ELSE 1 END WHERE id = ?')->execute([(om_is_manager($u) && $sellerId !== (int)$u['id']) ? 1 : 0, $sellerId, $id]);
         }
         $ii = $pdo->prepare('INSERT INTO pf_item (invoice_id, line, item, flavour, hsn, gst, mrp, rate, qty) VALUES (?,?,?,?,?,?,?,?,?)');
         foreach ($items as $n => $it) { $ii->execute([$id, $n, $it['item'], $it['flavour'], $it['hsn'], $it['gst'], $it['mrp'], $it['rate'], $it['qty']]); }

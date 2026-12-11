@@ -6,7 +6,7 @@ if (!pf_can_use($me)) {
     echo '<div class="card"><h1>Not allowed</h1><p class="muted">Proformas are for the offline team.</p><p><a class="btn" href="' . h(home_for($me)) . '">Back</a></p></div>';
     layout_foot(); exit;
 }
-$all = pf_sees_all($me);
+$all = pf_sees_all($me) || om_is_manager($me); $tm = pf_team_ids($me);
 $q = fn(string $sql, array $a = []) => (function () use ($pdo, $sql, $a) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); })();
 $idp = (string)($_GET['id'] ?? '');
 
@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /* ----- form ----- */
 if ($idp === 'new' || ctype_digit($idp)) {
     $inv = null;
-    if (ctype_digit($idp)) { $inv = pf_load((int)$idp); if (!$inv || (!$all && (int)$inv['seller_id'] !== (int)$me['id'] && (int)$inv['created_by'] !== (int)$me['id'])) { flash('error', 'Proforma not found.'); redirect(url('proforma')); } }
+    if (ctype_digit($idp)) { $inv = pf_load((int)$idp); if (!$inv || ($tm !== null && om_is_manager($me) && !pf_team_has($me, (int)$inv['seller_id']) && (int)$inv['created_by'] !== (int)$me['id']) || (!$all && (int)$inv['seller_id'] !== (int)$me['id'] && (int)$inv['created_by'] !== (int)$me['id'])) { flash('error', 'Proforma not found.'); redirect(url('proforma')); } }
     $old = $_SESSION['pf_old'] ?? null; unset($_SESSION['pf_old']);
     $pre = ['cust_name' => (string)($_GET['name'] ?? ''), 'phone' => (string)($_GET['phone'] ?? ''), 'city' => (string)($_GET['city'] ?? '')];
     $v = fn(string $k, string $d = '') => $old ? (string)($old[$k] ?? $d) : ($inv ? (string)($inv[$k] ?? $d) : ($pre[$k] ?? $d));
@@ -37,7 +37,7 @@ if ($idp === 'new' || ctype_digit($idp)) {
     if (!$pays) { $pays = [['id' => 0, 'day' => $today, 'ref' => '', 'amount' => '', 'status' => 'new', 'shot' => '']]; } // always show a payment row with the screenshot box
     if ($old) { $pays = array_map(fn($r) => ['id' => (int)($r['id'] ?? 0), 'day' => $r['day'] ?? '', 'ref' => $r['ref'] ?? '', 'amount' => $r['amount'] ?? '', 'status' => 'pending', 'shot' => ''], array_values((array)($old['pay'] ?? []))); }
     $ps = $inv ? pf_pay_sums($inv) : ['approved' => 0, 'pending' => 0, 'rejected' => 0];
-    $sellers = $all ? array_values(array_filter($q("SELECT id, name, role, designation FROM users WHERE active = 1 ORDER BY name"), fn($u) => ct_person_for($u) !== '')) : [];
+    $sellers = $all ? array_values(array_filter($q("SELECT id, name, role, designation FROM users WHERE active = 1 ORDER BY name"), fn($u) => ct_person_for($u) !== '' && ($tm === null || in_array((int)$u['id'], $tm, true)))) : [];
     $prod = []; foreach (pf_products() as $r) { $prod[$r['name']] = ['flavours' => $r['flavours'] === '' ? [] : explode(',', $r['flavours']), 'hsn' => $r['hsn'], 'gst' => (float)$r['gst'], 'mrp' => (float)$r['mrp']]; }
     $mgr = pf_is_manager($me);
     $cust = []; foreach ($q('SELECT cust_name, phone, email, gstin, address, pin, city, district, state FROM pf_invoice WHERE id IN (SELECT MAX(id) FROM pf_invoice GROUP BY phone)') as $r) { $cust[$r['phone']] = $r; }
@@ -109,14 +109,14 @@ if ($idp === 'new' || ctype_digit($idp)) {
 $ym = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? '')) ? (string)$_GET['month'] : substr($today, 0, 7);
 $from = $ym . '-01'; $to = date('Y-m-t', strtotime($from));
 $sid = $all ? (int)($_GET['seller'] ?? 0) : (int)$me['id'];
-$where = 'day BETWEEN ? AND ?' . ($sid ? ' AND seller_id = ' . $sid : '');
+$where = 'day BETWEEN ? AND ?' . ($sid ? ' AND seller_id = ' . $sid : '') . ($tm !== null && $all ? ' AND seller_id IN (' . ($tm ? implode(',', $tm) : '0') . ')' : '');
 $rows = $q("SELECT i.*, COALESCE((SELECT SUM(amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'approved'), 0) appr, COALESCE((SELECT SUM(amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'pending'), 0) pend FROM pf_invoice i WHERE $where ORDER BY day DESC, id DESC", [$from, $to]);
 foreach ($rows as &$r) { $r['pay_state'] = pf_pay_state((float)$r['total'] + (float)$r['card_fee'], (float)$r['appr'], (float)$r['pend']); } unset($r);
 $live = array_filter($rows, fn($r) => $r['status'] === 'active');
 $rev = array_sum(array_column($live, 'total')); $feeT = array_sum(array_column($live, 'card_fee')); $adv = array_sum(array_column($live, 'appr')); $pend = array_sum(array_column($live, 'pend'));
 $pf = (string)($_GET['pay'] ?? ''); if (isset(PF_PAY_LABEL[$pf])) { $rows = array_values(array_filter($rows, fn($r) => $r['pay_state'] === $pf && $r['status'] === 'active')); } else { $pf = ''; }
-$bySeller = $all && !$sid ? pf_sales($from, $to) : [];
-$sellers = $all ? $q("SELECT DISTINCT seller_id, seller FROM pf_invoice ORDER BY seller") : [];
+$bySeller = $all && !$sid ? array_values(array_filter(pf_sales($from, $to), fn($r) => $tm === null || in_array((int)$r['seller_id'], $tm, true))) : [];
+$sellers = $all ? array_values(array_filter($q("SELECT DISTINCT seller_id, seller FROM pf_invoice ORDER BY seller"), fn($r) => $tm === null || in_array((int)$r["seller_id"], $tm, true))) : [];
 $kpi = fn(string $l, string $v, string $s = '') => '<div class="kpi"><div class="kpi__top"><span class="kpi__l">' . h($l) . '</span></div><div class="kpi__v">' . h($v) . '</div><div class="kpi__s">' . h($s) . '</div></div>';
 layout_head('Proformas');
 ?>
