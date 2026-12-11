@@ -176,7 +176,15 @@ function ot_add_work(string $lane, string $day, int $uid, array $p): string
 }
 
 /** Headline numbers of one lane. Each: [key, label, value, kind(int|money|pct|x), note, targetKey|null] */
+/** Roles that are tracked without monthly targets. */
+const OT_NO_TARGET = ['seo', 'video', 'graphic', 'orders', 'social'];
 function ot_kpis(string $lane, string $f, string $t): array
+{
+    $rows = ot_kpis_raw($lane, $f, $t);
+    if (in_array($lane, OT_NO_TARGET, true)) { foreach ($rows as &$r) { $r[5] = null; } unset($r); }
+    return $rows;
+}
+function ot_kpis_raw(string $lane, string $f, string $t): array
 {
     $div = fn($a, $b) => $b > 0 ? $a / $b : 0.0;
     $daily = ot_daily($lane, $f, $t); $s = ot_sum($daily); $g = fn($k) => (float)($s[$k] ?? 0);
