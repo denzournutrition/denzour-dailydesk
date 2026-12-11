@@ -37,6 +37,13 @@
     if (b && !window.confirm(b.getAttribute('data-confirm'))) { e.preventDefault(); }
   });
 
+  // confirm on form submit, and print buttons (CSP blocks inline handlers)
+  document.addEventListener('submit', function (e) {
+    var f = e.target.closest ? e.target.closest('[data-confirm-submit]') : null;
+    if (f && !window.confirm(f.getAttribute('data-confirm-submit'))) { e.preventDefault(); }
+  });
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-print]')) { window.print(); } });
+
   // mobile menu
   qa('[data-menu]').forEach(function (b) {
     b.addEventListener('click', function () { document.body.classList.toggle('menu-open'); });

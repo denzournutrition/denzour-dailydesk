@@ -81,7 +81,7 @@ layout_head('Website and offline sales');
     <label class="field grow"><span>CSV file</span><input type="file" name="csv" accept=".csv,text/csv" required></label>
     <button class="btn" type="submit">Import</button></form>
   <?php if ($osel): $ot = array_sum(array_column($osel, 'sales')); ?>
-  <form method="get" class="formrow" style="margin-top:12px"><input type="hidden" name="p" value="channels"><label class="field"><span>Month</span><input type="month" name="month" value="<?= h($om) ?>" onchange="this.form.submit()"></label></form>
+  <form method="get" class="formrow" style="margin-top:12px"><input type="hidden" name="p" value="channels"><label class="field"><span>Month</span><input type="month" name="month" value="<?= h($om) ?>" data-autosubmit></label></form>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Seller</th><th class="r">Invoices</th><th class="r">Sales</th><th class="r">Advance received</th><th class="r">Balance due</th></tr></thead><tbody>
   <?php foreach ($osel as $o): ?><tr><td><strong><?= h($o['seller'] ?: 'No seller') ?></strong></td><td class="r"><?= (int)$o['orders'] ?></td><td class="r"><?= h(inr((float)$o['sales'])) ?></td><td class="r"><?= h(inr((float)$o['advance'])) ?></td><td class="r"><?= h(inr((float)$o['balance'])) ?></td></tr><?php endforeach; ?>
   <tr><td><strong>Total</strong></td><td class="r"><strong><?= array_sum(array_column($osel, 'orders')) ?></strong></td><td class="r"><strong><?= h(inr($ot)) ?></strong></td><td class="r"><strong><?= h(inr(array_sum(array_column($osel, 'advance')))) ?></strong></td><td class="r"><strong><?= h(inr(array_sum(array_column($osel, 'balance')))) ?></strong></td></tr>

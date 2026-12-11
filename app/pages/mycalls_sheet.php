@@ -15,8 +15,4 @@ $rowsN = 15; $sd = valid_date($_GET['d'] ?? '') && $_GET['d'] <= $today && $_GET
     <td><select name="remark[]" aria-label="How it went"><option value="">Number for later</option><?php foreach (array_keys(CT_REMARKS) as $r): ?><option><?= h($r) ?></option><?php endforeach; ?></select></td>
     <td><input name="note[]" maxlength="300" aria-label="Note"></td><td><input type="date" name="due[]" aria-label="Call again on"></td></tr><?php endfor; ?></tbody></table></div></div>
   <div class="cd-p cd-sheetbar"><button type="button" class="cd-btn" id="more">Add 10 more rows</button><span class="muted" style="font-size:13px;flex:1">Scroll sideways on a phone to see all columns.</span><button class="cd-btn p" type="submit">Save all</button></div></form>
-<script>(function(){var gb=document.getElementById('gb');
- document.getElementById('more').onclick=function(){for(var k=0;k<10;k++){var t=gb.rows[0].cloneNode(true);t.cells[0].textContent=gb.rows.length+1;[].forEach.call(t.querySelectorAll('input,select'),function(e){e.value='';});gb.appendChild(t);}};
- gb.addEventListener('paste',function(e){var t=(e.clipboardData||window.clipboardData).getData('text');if(t.indexOf('\t')<0&&t.indexOf('\n')<0)return;e.preventDefault();
-  var tr=e.target.closest('tr'),ci=e.target.closest('td').cellIndex,ri=tr.rowIndex-1,lines=t.replace(/\r/g,'').split('\n').filter(function(l){return l!=='';});
-  lines.forEach(function(l,li){while(gb.rows.length<=ri+li){document.getElementById('more').click();}var r=gb.rows[ri+li];l.split('\t').forEach(function(v,vi){var c=r.cells[ci+vi];if(!c)return;var el=c.querySelector('input,select');if(!el)return;if(el.tagName==='SELECT'){[].forEach.call(el.options,function(o){if(o.text.trim().toLowerCase()===v.trim().toLowerCase())el.value=o.value;});}else el.value=v.trim();});});});})();</script>
+

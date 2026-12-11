@@ -175,4 +175,5 @@ elseif ($tab === 'sheet') { require __DIR__ . '/mycalls_sheet.php'; }
 else { require __DIR__ . '/mycalls_today.php'; }
 ?>
 </div>
+<script src="<?= h(asset('calls.js')) ?>" defer></script>
 <?php layout_foot();

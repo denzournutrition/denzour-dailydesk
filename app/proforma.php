@@ -2,6 +2,7 @@
 defined('DD') or exit;
 /* Order proformas (PI) for the offline team: made in DailyDesk, downloaded as a PDF, and counted as each seller's sale. */
 
+const PF_CARD_FEE = 2.5; // % extra the customer pays when settling by credit card
 const PF_STATUS = ['active' => 'Active', 'rto' => 'RTO', 'cancelled' => 'Cancelled'];
 const PF_FIRST_NO = 565; // PI-2026-0565 was the last one made before DailyDesk, so numbering carries on from 0566
 
@@ -23,6 +24,8 @@ function pf_migrate(PDO $pdo): void
     foreach (['status' => "TEXT NOT NULL DEFAULT 'pending'", 'shot' => "TEXT NOT NULL DEFAULT ''", 'shot_hash' => "TEXT NOT NULL DEFAULT ''", 'approved_by' => "TEXT NOT NULL DEFAULT ''", 'approved_at' => "TEXT NOT NULL DEFAULT ''", 'note' => "TEXT NOT NULL DEFAULT ''", 'added_by' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $d) {
         if (!in_array($c, $have, true)) { $pdo->exec("ALTER TABLE pf_pay ADD COLUMN $c $d"); }
     }
+    $ih = array_column($pdo->query('PRAGMA table_info(pf_invoice)')->fetchAll(), 'name');
+    foreach (['card_pay' => 'INTEGER NOT NULL DEFAULT 0', 'card_fee' => 'REAL NOT NULL DEFAULT 0'] as $c => $d) { if (!in_array($c, $ih, true)) { $pdo->exec("ALTER TABLE pf_invoice ADD COLUMN $c $d"); } }
     foreach ($pdo->query("SELECT rowid r, shot FROM pf_pay WHERE shot != '' AND shot_hash = ''")->fetchAll() as $r) { // fingerprint screenshots uploaded before duplicate checking existed
         $f = dirname(__DIR__) . '/data/uploads/pay/' . $r['shot']; if (preg_match('/^[a-f0-9]{20}\.(png|jpg|webp)$/', $r['shot']) && is_file($f)) { $pdo->prepare('UPDATE pf_pay SET shot_hash = ? WHERE rowid = ?')->execute([sha1_file($f), $r['r']]); }
     }
@@ -44,7 +47,7 @@ function pf_next_no(): string
 }
 
 /** Totals from item rows [item, mrp, rate, qty, gst]. Rates already include GST, as on the printed PI. */
-function pf_calc(array $items, float $advance, string $state): array
+function pf_calc(array $items, float $advance, string $state, bool $card = false): array
 {
     $mrp = 0.0; $tot = 0.0; $taxable = 0.0; $tax = []; $grp = [];
     foreach ($items as $it) {
@@ -53,7 +56,8 @@ function pf_calc(array $items, float $advance, string $state): array
     }
     foreach ($grp as $g => $sum) { $base = (float)$g > 0 ? round($sum / (1 + (float)$g / 100), 2) : $sum; $taxable += $base; $tax[$g] = $sum - $base; }
     $local = (bool)preg_match('/delhi/i', $state);
-    return ['mrp' => round($mrp, 2), 'discount' => round($mrp - $tot, 2), 'total' => round($tot, 2), 'taxable' => round($taxable, 2), 'tax' => $tax, 'local' => $local, 'advance' => round($advance, 2), 'balance' => round($tot - $advance, 2)];
+    $fee = $card ? round($tot * PF_CARD_FEE / 100, 2) : 0.0; $pay = round($tot + $fee, 2);
+    return ['fee' => $fee, 'payable' => $pay, 'card' => $card, 'mrp' => round($mrp, 2), 'discount' => round($mrp - $tot, 2), 'total' => round($tot, 2), 'taxable' => round($taxable, 2), 'tax' => $tax, 'local' => $local, 'advance' => round($advance, 2), 'balance' => round($pay - $advance, 2)];
 }
 
 function pf_inr(float $v): string { return number_format($v, 2); }
@@ -131,8 +135,9 @@ function pf_save(array $in, array $u, int $id = 0): array
         $pays[] = ['id' => $pid && isset($exist[$pid]) ? $pid : 0, 'day' => $d, 'ref' => $ref, 'amount' => $a, 'shot' => $shot, 'hash' => $hash];
     }
     $adv = $held; foreach ($pays as $p) { $adv += $p['amount']; }
-    $c = pf_calc($items, $adv, $state);
-    if ($adv > $c['total'] + 0.01) { return [0, 'Payments are more than the order total.']; }
+    $card = (($in['pay_mode'] ?? '') === 'card');
+    $c = pf_calc($items, $adv, $state, $card);
+    if ($adv > $c['payable'] + 0.01) { return [0, 'Payments are more than the amount payable (Rs. ' . pf_inr($c['payable']) . ($card ? ' including the ' . PF_CARD_FEE . '% credit card charge' : '') . ').']; }
     $sellerId = (int)($in['seller_id'] ?? 0); $sellerName = '';
     if (pf_sees_all($u) && $sellerId > 0) { $st = $pdo->prepare('SELECT id, name FROM users WHERE id = ? AND active = 1'); $st->execute([$sellerId]); if ($r = $st->fetch()) { $sellerName = (string)$r['name']; } else { $sellerId = 0; } }
     if ($sellerId <= 0 || $sellerName === '') { $sellerId = (int)$u['id']; $sellerName = (string)$u['name']; }
@@ -165,6 +170,7 @@ function pf_save(array $in, array $u, int $id = 0): array
                 $pdo->prepare("INSERT INTO pf_pay (invoice_id, line, day, ref, amount, status, shot, shot_hash, added_by) VALUES (?,?,?,?,?, 'pending', ?, ?, ?)")->execute([$id, $n0 + $k, $p['day'], $p['ref'], $p['amount'], $p['shot'], $p['hash'], (int)$u['id']]);
             }
         }
+        $pdo->prepare('UPDATE pf_invoice SET card_pay = ?, card_fee = ? WHERE id = ?')->execute([$card ? 1 : 0, $c['fee'], $id]);
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); return [0, 'Could not save: ' . $e->getMessage()]; }
     return [$id, ''];
@@ -207,7 +213,7 @@ function pf_pdf(array $inv): string
     $pdf = new MiniPdf(); $M = 40.0; $W = MiniPdf::W - 2 * $M; $O = [242, 140, 30]; $G = [60, 60, 60];
     $inv['pays'] = array_values(array_filter($inv['pays'], fn($p) => ($p['status'] ?? 'approved') === 'approved')); // the customer's PDF shows only payments finance has approved
     $inv['advance'] = array_sum(array_column($inv['pays'], 'amount'));
-    $c = pf_calc($inv['items'], (float)$inv['advance'], (string)$inv['state']);
+    $c = pf_calc($inv['items'], (float)$inv['advance'], (string)$inv['state'], !empty($inv['card_pay']));
     $logo = dirname(__DIR__) . '/assets/logo-light.png';
     $pdf->text($M, 52, $inv['no'], 10, true);
     $pdf->text($M, 52, 'ORDER PROFORMA', 10, true, 'c', $W);
@@ -262,7 +268,9 @@ function pf_pdf(array $inv): string
         if ($c['local']) { $rows[] = ['CGST @ ' . ($g / 2) . '% (included)', 'Rs. ' . pf_inr($amt / 2), false]; $rows[] = ['SGST @ ' . ($g / 2) . '% (included)', 'Rs. ' . pf_inr($amt / 2), false]; }
         else { $rows[] = ['IGST @ ' . $g . '% (included)', 'Rs. ' . pf_inr($amt), false]; }
     }
-    $rows[] = ['Grand Total', 'Rs. ' . pf_inr($c['total']), true]; $rows[] = ['Advance received', '- Rs. ' . pf_inr($c['advance']), false]; $rows[] = ['Balance due', 'Rs. ' . pf_inr($c['balance']), true];
+    $rows[] = ['Grand Total', 'Rs. ' . pf_inr($c['total']), true];
+    if ($c['card']) { $rows[] = ['Credit card charge @ ' . PF_CARD_FEE . '%', '+ Rs. ' . pf_inr($c['fee']), false]; $rows[] = ['Amount payable by credit card', 'Rs. ' . pf_inr($c['payable']), true]; }
+    $rows[] = ['Advance received', '- Rs. ' . pf_inr($c['advance']), false]; $rows[] = ['Balance due', 'Rs. ' . pf_inr($c['balance']), true];
     foreach ($rows as [$l, $v, $b]) { $pdf->rect($M, $y, 515.28, 21, null, [210, 210, 210], 0.5); $pdf->text($M + 6, $y + 14, $l, 8.5, $b); $pdf->text($M + 6, $y + 14, $v, 8.5, $b, 'r', 503); $y += 21; }
     $y += 20;
     if ($y > 690) { $pdf->addPage(); $y = 50; }
@@ -276,7 +284,7 @@ function pf_pdf(array $inv): string
     }
     $pdf->rect($M, $y, 515.28, 21, null, [210, 210, 210], 0.5); $pdf->text($M + 178, $y + 14, 'Total advance', 8.5); $pdf->text($M + 350, $y + 14, pf_inr($c['advance']), 8.5, false, 'r', 159); $y += 21;
     $y += 20;
-    $pdf->text($M, $y, 'Amount in words:', 9, true); $pdf->text($M + 82, $y, pf_words($c['total']), 9); $y += 18;
+    $pdf->text($M, $y, 'Amount in words:', 9, true); $pdf->text($M + 82, $y, pf_words($c['payable']), 9); $y += 18;
     if ($inv['notes'] !== '') { foreach ($pdf->wrap('Notes: ' . $inv['notes'], $W, 8) as $l) { $pdf->text($M, $y, $l, 8); $y += 11; } $y += 4; }
     foreach ($pdf->wrap('This is a proforma invoice issued for quotation purposes only. It is not a demand for payment and is not valid for claiming input tax credit. Prices are inclusive of GST and valid for 100 days from the date above. All amounts in INR.', $W, 7) as $l) { $pdf->text($M, $y, $l, 7, false, 'l', 0, [110, 110, 110]); $y += 9; }
     return $pdf->output();

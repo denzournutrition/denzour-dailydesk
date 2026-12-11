@@ -57,8 +57,8 @@ $nRem = count($remRows);
   <?php $pre = ['Today' => [$today, $today], 'Yesterday' => [add_days($today, -1), add_days($today, -1)], '7 days' => [add_days($today, -6), $today], '30 days' => [add_days($today, -29), $today]];
   foreach ($pre as $pl => [$pf, $pt]): ?><a class="btn btn--sm <?= ($df === $pf && $dt === $pt) ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $who, 'from' => $pf, 'to' => $pt])) ?>"><?= h($pl) ?></a><?php endforeach; ?>
   <a class="btn btn--sm <?= ($df === '' && $dt === '') ? '' : 'btn--ghost' ?>" href="<?= h(url('calldash', ['t' => $tabNow, 'who' => $who])) ?>">All</a>
-  <label class="field"><span>From</span><input type="date" name="from" value="<?= h($df) ?>" max="<?= h($today) ?>" onchange="this.form.submit()"></label>
-  <label class="field"><span>To</span><input type="date" name="to" value="<?= h($dt) ?>" max="<?= h($today) ?>" onchange="this.form.submit()"></label>
+  <label class="field"><span>From</span><input type="date" name="from" value="<?= h($df) ?>" max="<?= h($today) ?>" data-autosubmit></label>
+  <label class="field"><span>To</span><input type="date" name="to" value="<?= h($dt) ?>" max="<?= h($today) ?>" data-autosubmit></label>
   <span class="muted tiny">Showing: <strong><?= h($rangeLbl) ?></strong></span>
 </form>
 

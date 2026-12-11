@@ -38,7 +38,7 @@ $nextHref = $lead ? url('mycalls', array_filter(['tab' => 'call', 'lead' => $all
     <span class="cd-lb">Earlier calls</span>
     <?php if (!$touch): ?><div class="muted" style="font-size:13.5px">No calls yet.</div><?php else: ?><div class="cd-tl"><?php foreach ($touch as $t): ?><div><b><?= h($lbl($t)) ?></b><small><?= h(fmt_date($t['day'])) ?><?= $t['remark'] !== '' ? '. ' . h(mb_substr($t['remark'], 0, 90)) : '' ?></small></div><?php endforeach; ?></div><?php endif; ?>
     <details style="margin-top:22px"><summary class="cd-lb" style="cursor:pointer;display:inline-block;margin:0">Call script</summary><div style="white-space:pre-wrap;font-size:13.5px;background:var(--sf2);border-radius:14px;padding:12px 14px;margin-top:10px"><?= h(ct_fill_text(ct_script(), $lead['name'], $mn)) ?></div></details>
-    <div style="margin-top:22px"><button class="cd-btn sm" type="submit" name="action" value="dnc" formnovalidate onclick="return confirm('Never call this number again?')" style="color:var(--bad)">Mark do-not-call</button></div>
+    <div style="margin-top:22px"><button class="cd-btn sm" type="submit" name="action" value="dnc" formnovalidate data-confirm="Never call this number again?" style="color:var(--bad)">Mark do-not-call</button></div>
   </div>
 
   <div class="cd-card cd-log"><div class="body">
@@ -53,7 +53,6 @@ $nextHref = $lead ? url('mycalls', array_filter(['tab' => 'call', 'lead' => $all
   </div>
   <div class="cd-foot"><a class="cd-btn" href="<?= h($nextHref) ?>">Skip</a><button class="cd-btn p" type="submit">Save call and next</button></div></div>
  </form>
- <script>(function(){var f=document.getElementById('cm'),due=document.getElementById('due'),dd=document.getElementById('duedate');
-   f.addEventListener('change',function(e){if(e.target.name==='due_pick'){if(e.target.value==='date'){dd.style.display='';due.value=dd.value;}else{dd.style.display='none';due.value=e.target.value;}}if(e.target===dd){due.value=dd.value;}});})();</script>
+ 
  <?php endif; ?>
 </div>
