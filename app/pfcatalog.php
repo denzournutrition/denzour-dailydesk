@@ -101,7 +101,7 @@ function pfc_migrate(PDO $pdo): void
 
 function pf_ids(string $key): array { $j = json_decode((string)setting($key), true); return is_array($j) ? array_map('intval', $j) : []; }
 /** Managers (and admin / CEO) can change MRP and the product list. */
-function pf_is_manager(array $u): bool { return in_array($u['role'] ?? '', ['admin', 'ceo'], true) || in_array((int)$u['id'], pf_ids('pf_managers'), true); }
+function pf_is_manager(array $u): bool { return in_array($u['role'] ?? '', ['admin', 'ceo'], true) || strcasecmp((string)($u['designation'] ?? ''), 'Offline Manager') === 0 || in_array((int)$u['id'], pf_ids('pf_managers'), true); }
 /** Finance (and admin / CEO) approve payment screenshots. */
 function pf_is_finance(array $u): bool { return in_array($u['role'] ?? '', ['admin', 'ceo'], true) || in_array((int)$u['id'], pf_ids('pf_finance'), true); }
 

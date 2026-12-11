@@ -7,8 +7,14 @@
     var a=0;f.querySelectorAll('.pf-pay').forEach(function(x){a+=n(x.value);});
     document.getElementById('pf-t').textContent=fm(t);document.getElementById('pf-d').textContent=fm(m-t);document.getElementById('pf-a').textContent=fm(a);var cd=document.getElementById('pf-mode').value==='card',fe=cd?Math.round(t*CFEE)/100:0;document.getElementById('pf-feebox').style.display=cd?'':'none';document.getElementById('pf-f').textContent=fm(fe);document.getElementById('pf-b').textContent=fm(t+fe-a);}
   document.getElementById('pf-mode').addEventListener('change',calc);
+  var SC=D.schemes||[],sel=document.getElementById('pf-scheme');
+  function applyScheme(){if(!sel||!sel.value)return;var s=SC.filter(function(x){return x.n===sel.value;})[0];if(!s)return;
+    tb.querySelectorAll('tr').forEach(function(r){var i=r.querySelectorAll('input');if(!i[0].value||(s.p&&s.p!==i[0].value))return;if(n(i[6].value)<s.m)return;
+      var mrp=n(i[4].value);i[5].value=s.k==='rate'?s.v:Math.round(mrp*(100-s.v))/100;});calc();}
+  if(sel){sel.addEventListener('change',applyScheme);}
   f.addEventListener('input',function(e){var r=e.target.closest('#pf-items tr');
-    if(r&&e.target.name==='item[]'&&prod[e.target.value]){var p=prod[e.target.value],i=r.querySelectorAll('input');i[1].value=p.flavours.length===1?p.flavours[0]:'';i[2].value=p.hsn;i[3].value=p.gst;i[4].value=p.mrp;}
+    if(r&&e.target.name==='item[]'&&prod[e.target.value]){var p=prod[e.target.value],i=r.querySelectorAll('input');i[1].value=p.flavours.length===1?p.flavours[0]:'';i[2].value=p.hsn;i[3].value=p.gst;i[4].value=p.mrp;if(sel&&sel.value){applyScheme();}}
+    if(r&&e.target.name==='qty[]'&&sel&&sel.value){applyScheme();}
     calc();});
   document.getElementById('pf-add').onclick=function(){var c=tb.lastElementChild.cloneNode(true);c.querySelectorAll('input').forEach(function(i){i.value='';});var q=c.querySelectorAll('input');q[3].value=5;q[4].value=0;q[5].value=0;q[6].value=1;tb.appendChild(c);calc();};
   tb.addEventListener('click',function(e){if(e.target.classList.contains('pf-del')&&tb.children.length>1){e.target.closest('tr').remove();calc();}});

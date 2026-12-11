@@ -38,6 +38,7 @@ $routes = [
     'pfpdf'     => ['file' => 'pfpdf',     'roles' => null, 'auth' => true],
     'mycalls'   => ['file' => 'mycalls',   'roles' => ['employee', 'admin', 'ceo'], 'auth' => true],
     'ctdaily'   => ['file' => 'ctdaily',   'roles' => null, 'cap' => 'dashboard', 'auth' => true],
+    'teamdesk'  => ['file' => 'teamdesk',  'roles' => ['employee', 'admin', 'ceo'], 'auth' => true],
     'ctsetup'   => ['file' => 'ctsetup',   'roles' => ['admin', 'ceo'], 'auth' => true],
     'attendance'=> ['file' => 'attendance','roles' => ['employee'],                   'auth' => true],
     'attboard'  => ['file' => 'attboard',  'roles' => null, 'cap' => 'dashboard', 'auth' => true],

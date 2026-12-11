@@ -170,7 +170,7 @@ function pf_save(array $in, array $u, int $id = 0): array
                 $pdo->prepare("INSERT INTO pf_pay (invoice_id, line, day, ref, amount, status, shot, shot_hash, added_by) VALUES (?,?,?,?,?, 'pending', ?, ?, ?)")->execute([$id, $n0 + $k, $p['day'], $p['ref'], $p['amount'], $p['shot'], $p['hash'], (int)$u['id']]);
             }
         }
-        $pdo->prepare('UPDATE pf_invoice SET card_pay = ?, card_fee = ? WHERE id = ?')->execute([$card ? 1 : 0, $c['fee'], $id]);
+        $pdo->prepare('UPDATE pf_invoice SET card_pay = ?, card_fee = ?, scheme = ? WHERE id = ?')->execute([$card ? 1 : 0, $c['fee'], mb_substr(trim((string)($in['scheme'] ?? '')), 0, 80), $id]);
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); return [0, 'Could not save: ' . $e->getMessage()]; }
     return [$id, ''];
@@ -240,6 +240,7 @@ function pf_pdf(array $inv): string
     $y += 8;
     $pdf->text($M, $y, 'Sold By: ' . $inv['seller'], 9); $y += 12;
     if ($inv['certificate'] !== '') { $pdf->text($M, $y, 'Certificate: ' . $inv['certificate'], 9); $y += 12; }
+    if (!empty($inv['scheme'])) { $pdf->text($M, $y, 'Scheme: ' . $inv['scheme'], 9); $y += 12; }
     if ($inv['sample'] !== '') { $pdf->text($M, $y, 'Sample: ' . $inv['sample'], 9); $y += 12; }
     $y += 12;
     $pdf->text($M, $y, 'Order Details', 9, true); $y += 8;

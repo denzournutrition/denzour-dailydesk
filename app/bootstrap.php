@@ -11,6 +11,7 @@ require __DIR__ . '/ecom.php';
 require __DIR__ . '/pdf.php';
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/pfcatalog.php';
+require __DIR__ . '/offline.php';
 require __DIR__ . '/gsync.php';
 require __DIR__ . '/track.php';
 require __DIR__ . '/routine.php';
@@ -32,7 +33,7 @@ function cfg(string $k, $d = null)
     global $CFG;
     if ($k === 'designations') {
         $list = $CFG['designations'] ?? [];
-        foreach (['Inside Sales', 'E-commerce Specialist', 'Calling Team'] as $extra) {
+        foreach (['Inside Sales', 'E-commerce Specialist', 'Calling Team', 'Offline Manager'] as $extra) {
             if (!in_array($extra, $list, true)) {
                 $i = array_search('Other', $list, true);
                 array_splice($list, $i === false ? count($list) : $i, 0, [$extra]);
@@ -163,6 +164,7 @@ function migrate(PDO $pdo): void
     sales_migrate($pdo);
     ecom_migrate($pdo);
     pf_migrate($pdo);
+    om_migrate($pdo);
     gsync_migrate($pdo);
     track_migrate($pdo);
     routine_migrate($pdo);
@@ -290,6 +292,7 @@ function can_view_dashboard(?array $u = null): bool
 function home_for(array $u): string
 {
     if ($u['role'] === 'employee' && ct_person_for($u) !== '') { return url('mycalls'); } // callers start on their own calls page
+    if ($u['role'] === 'employee' && om_is_manager($u)) { return url('teamdesk'); }
     return $u['role'] === 'ceo' ? url('ceo') : (!files_reports($u) ? url('dashboard') : url('report'));
 }
 
@@ -430,6 +433,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         if (in_array($u['role'], ['admin', 'ceo'], true) && ct_person_for($u) === '') {
             $my[] = ['mycalls', 'Calling team desk', 'users'];
             $my[] = ['ctsetup', 'Calling setup', 'target'];
+            $my[] = ['teamdesk', 'Offline manager desk', 'users'];
         }
         if (can_enter_channels($u)) {
             $my[] = ['channels', 'Other sales', 'bag'];
@@ -440,6 +444,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $desks[] = ['salesdesk', 'Sales desk', 'upload', $cb];
         }
         if (pf_is_finance($u)) { $desks[] = ['pfapprove', 'Payment approval', 'check', pf_pending_count()]; }
+        if (om_is_manager($u) && !om_is_admin($u)) { array_unshift($desks, ['teamdesk', 'Offline manager desk', 'users']); }
         if (pf_is_manager($u)) { $desks[] = ['pfproducts', 'Products & MRP', 'bag']; }
         if (can_ecom_desk($u)) {
             $desks[] = ['ecomdesk', 'E-commerce desk', 'bag'];

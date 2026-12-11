@@ -68,6 +68,7 @@ if ($idp === 'new' || ctype_digit($idp)) {
     <?php endif; ?>
     <label class="field"><span>Certificate</span><input name="certificate" list="pf-cert" value="<?= h($v('certificate', 'Yes - Authentic')) ?>"><datalist id="pf-cert"><option value="Yes - Authentic"><option value="No"></datalist></label>
     <label class="field"><span>Customer pays by</span><select name="pay_mode" id="pf-mode"><option value="">UPI / bank transfer / cash</option><option value="card" <?= $v('pay_mode', !empty($inv['card_pay']) ? 'card' : '') === 'card' ? 'selected' : '' ?>>Credit card (+<?= PF_CARD_FEE ?>% charge)</option></select></label>
+    <?php $sl = pf_schemes_live(); $curS = (string)$v('scheme', $inv['scheme'] ?? ''); if ($sl || $curS !== ''): ?><label class="field"><span>Special scheme</span><select name="scheme" id="pf-scheme"><option value="">No scheme</option><?php foreach ($sl as $sc): ?><option value="<?= h($sc['name']) ?>" <?= $curS === $sc['name'] ? 'selected' : '' ?>><?= h($sc['name']) ?></option><?php endforeach; ?><?php if ($curS !== '' && !in_array($curS, array_column($sl, 'name'), true)): ?><option value="<?= h($curS) ?>" selected><?= h($curS) ?></option><?php endif; ?></select></label><?php endif; ?>
     <label class="field"><span>Sample</span><input name="sample" value="<?= h($v('sample')) ?>" placeholder="e.g. Yes - 1-1PP"></label>
     <label class="field"><span>Status</span><select name="status"><?php foreach (PF_STATUS as $k => $l): ?><option value="<?= h($k) ?>" <?= $v('status', 'active') === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></label>
   </div>
@@ -100,7 +101,7 @@ if ($idp === 'new' || ctype_digit($idp)) {
   <div class="actions"><button class="btn" type="submit"><?= $inv ? 'Save changes' : 'Create proforma' ?></button>
     <?php if ($inv && $adm): ?><button class="btn btn--ghost" type="submit" name="action" value="delete" formnovalidate data-confirm="Delete this proforma for good?">Delete</button><?php endif; ?></div>
 </form>
-<script type="application/json" id="pf-data"><?= json_encode(['prod' => $prod, 'cust' => $cust, 'fee' => PF_CARD_FEE, 'today' => $today, 'base' => $GLOBALS['BASE'] . '/assets/ocr/'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?></script>
+<script type="application/json" id="pf-data"><?= json_encode(['prod' => $prod, 'cust' => $cust, 'fee' => PF_CARD_FEE, 'schemes' => array_map(fn($x) => ['n' => $x['name'], 'p' => $x['product'], 'k' => $x['kind'], 'v' => (float)$x['value'], 'm' => (int)$x['min_qty'], 'note' => $x['note']], pf_schemes_live()), 'today' => $today, 'base' => $GLOBALS['BASE'] . '/assets/ocr/'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) ?></script>
 <script src="<?= h(asset('proforma.js')) ?>" defer></script>
 <?php layout_foot(); exit; }
 
