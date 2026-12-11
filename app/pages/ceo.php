@@ -205,6 +205,15 @@ $inrf = fn($v) => inr((float)$v);
   <?php endif; ?>
 </section>
 
+<h2 class="sechead" id="online">Online sales team</h2>
+<section class="card"><div class="card__h"><h2>Five roles, headline numbers</h2><span class="muted tiny"><?= h($P['label']) ?> · typed in each person's dashboard</span><a class="btn btn--ghost btn--sm" href="<?= h(url('onlineteam')) ?>">Open online team</a></div>
+<div class="tblwrap"><table class="tbl"><thead><tr><th>Role</th><th>Today</th><th colspan="4">Key numbers</th></tr></thead><tbody>
+<?php foreach (OT_LANES as $olk => $olv): $okp = ot_kpis($olk, $sFrom, min($sTo, $today)); $ofl = ot_filled_today($olk); ?>
+<tr><td><a href="<?= h(url('onlineteam', ['lane' => $olk])) ?>"><strong><?= h($olv[0]) ?></strong></a><br><span class="muted tiny"><?= h(implode(', ', array_column(ot_lane_people($olk), 'name')) ?: 'No one assigned') ?></span></td>
+<td><span class="chip <?= $ofl ? 'chip--ok' : 'chip--warn' ?>"><?= $ofl ? 'Filled' : 'Not filled' ?></span></td>
+<?php foreach (array_slice($okp, 0, 4) as $ok): ?><td><span class="muted tiny"><?= h($ok[1]) ?></span><br><strong><?= h(ot_fmt($ok[2], $ok[3])) ?></strong></td><?php endforeach; ?></tr>
+<?php endforeach; ?></tbody></table></div></section>
+
 <?php
 /* Offline team (proformas + calls): every caller, same period as the page */
 $ofRows = ct_month_board($sFrom, $sTo);

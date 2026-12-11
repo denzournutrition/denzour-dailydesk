@@ -19,9 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($act === 'entry' && $lane !== '' && ($mayAll || ot_in_lane($me, $lane))) {
         $d = valid_date((string)($_POST['day'] ?? '')) ? (string)$_POST['day'] : $today; if ($d > $today) { $d = $today; }
-        $st = $pdo->prepare('INSERT INTO okpi_log (day, user_id, k, v, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(day, user_id, k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at');
-        foreach (OT_MANUAL as $k => [$ln, $lb, $kd]) { if ($ln === $lane && isset($_POST['v'][$k]) && $_POST['v'][$k] !== '') { $st->execute([$d, (int)$me['id'], $k, max(0, (float)str_replace(',', '', (string)$_POST['v'][$k])), date('Y-m-d H:i:s')]); } }
-        flash('ok', 'Saved for ' . fmt_date($d) . '.'); redirect(url('onlineteam', ['lane' => $lane, 'ed' => $d]));
+        ot_save_entry($lane, $d, (int)$me['id'], $_POST); flash('ok', 'Saved for ' . fmt_date($d) . '.'); redirect(url('onlineteam', ['lane' => $lane, 'ed' => $d]));
     }
     redirect(url('onlineteam', $lane ? ['lane' => $lane] : []));
 }
@@ -47,8 +45,8 @@ layout_head('Online sales team');
 <div class="card card--wide"><?= period_bar('onlineteam', $P, $lane ? ['lane' => $lane] : []) ?></div>
 
 <?php if ($lane === ''): ?>
-<div class="ot-g" style="margin-top:14px"><?php foreach (OT_LANES as $lk => $L): $kp = ot_kpis($lk, $f, $t); $pp = ot_lane_people($lk); ?>
-<a class="ot-c" href="<?= h(url('onlineteam', ['lane' => $lk, 'range' => $P['key'], 'month' => $P['month']])) ?>"><h3><?= h($L[0]) ?></h3><p><?= h($L[1]) ?><br><?= $pp ? h(implode(', ', array_column($pp, 'name'))) : 'No one assigned yet' ?></p>
+<div class="ot-g" style="margin-top:14px"><?php foreach (OT_LANES as $lk => $L): $kp = ot_kpis($lk, $f, $t); $pp = ot_lane_people($lk); $fl = ot_filled_today($lk); ?>
+<a class="ot-c" href="<?= h(url('onlineteam', ['lane' => $lk, 'range' => $P['key'], 'month' => $P['month']])) ?>"><h3><?= h($L[0]) ?> <span class="chip <?= $fl ? 'chip--ok' : 'chip--warn' ?>" style="font-size:11px;vertical-align:middle"><?= $fl ? 'Filled today' : 'Not filled today' ?></span></h3><p><?= h($L[1]) ?><br><?= $pp ? h(implode(', ', array_column($pp, 'name'))) : 'No one assigned yet' ?></p>
 <div class="ot-r"><?php foreach (array_slice($kp, 0, 4) as $k): $tg = $k[5] ? ot_scaled($k[5], $f, $t) : 0; ?><div><span><?= h($k[1]) ?></span><b><?= h(ot_fmt($k[2], $k[3])) ?></b><?php if ($tg > 0): $pc = (int)min(100, round($k[2] * 100 / $tg)); ?><div class="ot-bar"><i class="<?= $pc < 50 ? 'lo' : '' ?>" style="width:<?= $pc ?>%"></i></div><span><?= $pc ?>% of target</span><?php endif; ?></div><?php endforeach; ?></div></a>
 <?php endforeach; ?></div>
 
@@ -70,12 +68,16 @@ $gr = $pdo->prepare("SELECT person, COUNT(*) n, SUM(hours) hrs FROM gw_log WHERE
 <div class="card card--wide"><h2 style="margin-top:0">Video and graphic output</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Person</th><th>Work</th><th class="r">Delivered</th><th class="r">Hours</th><th class="r">Avg hook rate</th></tr></thead><tbody><?php foreach ($vr as $r): ?><tr><td><?= h($r['person']) ?></td><td>Video</td><td class="r"><?= (int)$r['n'] ?></td><td class="r"><?= round((float)$r['hrs'], 1) ?></td><td class="r"><?= $r['hook'] ? round((float)$r['hook'], 1) : '-' ?></td></tr><?php endforeach; foreach ($gr as $r): ?><tr><td><?= h($r['person']) ?></td><td>Graphics</td><td class="r"><?= (int)$r['n'] ?></td><td class="r"><?= round((float)$r['hrs'], 1) ?></td><td class="r">-</td></tr><?php endforeach; if (!$vr && !$gr): ?><tr><td colspan="5" class="muted">No delivered work in this period.</td></tr><?php endif; ?></tbody></table></div></div>
 <?php endif; ?>
 
-<?php $mk = array_filter(OT_MANUAL, fn($m) => $m[0] === $lane); if ($mk && ($mayAll || ot_in_lane($me, $lane))): $ed = valid_date((string)($_GET['ed'] ?? '')) ? (string)$_GET['ed'] : $today;
-$cur = $pdo->prepare('SELECT k, v FROM okpi_log WHERE day = ? AND user_id = ?'); $cur->execute([$ed, (int)$me['id']]); $cur = array_column($cur->fetchAll(), 'v', 'k'); ?>
-<form method="post" class="card card--wide"><?= csrf_field() ?><input type="hidden" name="action" value="entry"><h2 style="margin-top:0">Type today's numbers</h2><p class="muted tiny">These are not in any sheet, so the person enters them once a day. Saving again for the same day replaces the numbers.</p>
-<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end"><label class="field"><span>Day</span><input type="date" name="day" value="<?= h($ed) ?>" max="<?= h($today) ?>"></label>
-<?php foreach ($mk as $k => [$ln, $lb, $kd]): ?><label class="field"><span><?= h($lb) ?></span><input name="v[<?= h($k) ?>]" inputmode="decimal" style="width:130px" value="<?= isset($cur[$k]) ? h((string)(float)$cur[$k]) : '' ?>"></label><?php endforeach; ?>
-<button class="btn">Save</button></div></form><?php endif; ?>
+<?php if ($mayAll || ot_in_lane($me, $lane)): $ed = valid_date((string)($_GET['ed'] ?? '')) ? (string)$_GET['ed'] : $today; ?>
+<form method="post" class="card card--wide"><?= csrf_field() ?><input type="hidden" name="action" value="entry"><h2 style="margin-top:0">Fill in the numbers</h2><p class="muted tiny">Type the day's figures here, no sheet needed. A number you type replaces the sheet figure for that day. Leave a box empty to keep what is already there. Saving a day again replaces it.</p>
+<label class="field" style="max-width:200px"><span>Day</span><input type="date" name="day" value="<?= h($ed) ?>" max="<?= h($today) ?>"></label>
+<?php if ($lane === 'market'): $ex = $pdo->prepare('SELECT * FROM ecom_daily WHERE day = ?'); $ex->execute([$ed]); $ex = array_column($ex->fetchAll(), null, 'platform'); ?>
+<div class="tblwrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Platform</th><?php foreach (OT_MARKET_FIELDS as $lb): ?><th><?= h($lb) ?></th><?php endforeach; ?></tr></thead><tbody>
+<?php foreach (ECOM_PLATFORMS as $pk => $pv): ?><tr><td><strong><?= h($pv[0]) ?></strong></td><?php foreach (OT_MARKET_FIELDS as $fk => $lb): $cv = isset($ex[$pk]) ? (float)$ex[$pk][$fk] : null; ?><td><input name="mk[<?= h($pk) ?>][<?= h($fk) ?>]" inputmode="decimal" style="width:110px" value="<?= $cv !== null ? h((string)$cv) : '' ?>"></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table></div>
+<?php else: $cur = $pdo->prepare('SELECT k, SUM(v) v FROM okpi_log WHERE day = ? AND user_id = ? GROUP BY k'); $cur->execute([$ed, (int)$me['id']]); $rowsC = $cur->fetchAll(); $cur = []; foreach ($rowsC as $cr) { if (strncmp($cr['k'], $lane . ':', strlen($lane) + 1) === 0) { $cur[substr($cr['k'], strlen($lane) + 1)] = $cr['v']; } } ?>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px"><?php foreach (OT_FIELDS[$lane] as $k => [$lb, $kd]): ?><label class="field"><span><?= h($lb) ?></span><input name="v[<?= h($k) ?>]" inputmode="decimal" style="width:150px" value="<?= isset($cur[$k]) ? h((string)(float)$cur[$k]) : '' ?>"></label><?php endforeach; ?></div>
+<?php endif; ?>
+<p style="margin-top:12px"><button class="btn">Save numbers</button></p></form><?php endif; ?>
 <?php if ($pp): ?><div class="card card--wide"><h2 style="margin-top:0">Who does this</h2><p><?= h(implode(', ', array_map(fn($u) => $u['name'] . ' (' . ($u['designation'] ?: 'Team') . ')', $pp))) ?></p></div><?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>
