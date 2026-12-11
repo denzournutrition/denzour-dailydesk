@@ -206,7 +206,7 @@ $inrf = fn($v) => inr((float)$v);
 </section>
 
 <h2 class="sechead" id="online">Online sales team</h2>
-<section class="card"><div class="card__h"><h2>Five roles, headline numbers</h2><span class="muted tiny"><?= h($P['label']) ?> · typed in each person's dashboard</span><a class="btn btn--ghost btn--sm" href="<?= h(url('onlineteam')) ?>">Open online team</a></div>
+<section class="card"><div class="card__h"><h2>Nine roles, headline numbers</h2><span class="muted tiny"><?= h($P['label']) ?> · typed in each person's dashboard</span><a class="btn btn--ghost btn--sm" href="<?= h(url('onlineteam')) ?>">Open online team</a></div>
 <div class="tblwrap"><table class="tbl"><thead><tr><th>Role</th><th>Today</th><th colspan="4">Key numbers</th></tr></thead><tbody>
 <?php foreach (OT_LANES as $olk => $olv): $okp = ot_kpis($olk, $sFrom, min($sTo, $today)); $ofl = ot_filled_today($olk); ?>
 <tr><td><a href="<?= h(url('onlineteam', ['lane' => $olk])) ?>"><strong><?= h($olv[0]) ?></strong></a><br><span class="muted tiny"><?= h(implode(', ', array_column(ot_lane_people($olk), 'name')) ?: 'No one assigned') ?></span></td>
