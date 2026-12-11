@@ -12,6 +12,7 @@ require __DIR__ . '/pdf.php';
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/pfcatalog.php';
 require __DIR__ . '/offline.php';
+require __DIR__ . '/onlineteam.php';
 require __DIR__ . '/gsync.php';
 require __DIR__ . '/track.php';
 require __DIR__ . '/routine.php';
@@ -33,7 +34,7 @@ function cfg(string $k, $d = null)
     global $CFG;
     if ($k === 'designations') {
         $list = $CFG['designations'] ?? [];
-        foreach (['Inside Sales', 'E-commerce Specialist', 'Calling Team', 'Offline Manager'] as $extra) {
+        foreach (['Inside Sales', 'E-commerce Specialist', 'Calling Team', 'Offline Manager', 'Influencer Marketing Manager', 'Order Processing', 'Performance Marketer'] as $extra) {
             if (!in_array($extra, $list, true)) {
                 $i = array_search('Other', $list, true);
                 array_splice($list, $i === false ? count($list) : $i, 0, [$extra]);
@@ -165,6 +166,7 @@ function migrate(PDO $pdo): void
     ecom_migrate($pdo);
     pf_migrate($pdo);
     om_migrate($pdo);
+    ot_migrate($pdo);
     gsync_migrate($pdo);
     track_migrate($pdo);
     routine_migrate($pdo);
@@ -446,6 +448,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         if (pf_is_finance($u)) { $desks[] = ['pfapprove', 'Payment approval', 'check', pf_pending_count()]; }
         if (om_is_manager($u) && !om_is_admin($u)) { array_unshift($desks, ['teamdesk', 'Offline manager desk', 'users']); }
         if (om_is_manager($u) && !om_is_admin($u) && !pf_sees_all($u)) { $desks[] = ['proforma', 'Team proformas', 'list']; }
+        if (!ot_may_view($u)) { foreach (OT_LANES as $olk => $olv) { if (ot_in_lane($u, $olk)) { $desks[] = ['onlineteam', 'My role dashboard', 'trend']; break; } } }
         if (pf_is_manager($u)) { $desks[] = ['pfproducts', 'Products & MRP', 'bag']; }
         if (can_ecom_desk($u)) {
             $desks[] = ['ecomdesk', 'E-commerce desk', 'bag'];
@@ -456,6 +459,7 @@ function layout_head(string $title, string $bodyClass = ''): void
         if (can_view_dashboard($u)) {
             $boards[] = ['ceo', 'Sales overview', 'trend'];
             $boards[] = ['dashboard', 'Team dashboard', 'grid'];
+            $boards[] = ['onlineteam', 'Online sales team', 'trend'];
             $boards[] = ['salesdash', 'Inside Sales', 'trend'];
             $boards[] = ['ecomdash', 'E-commerce', 'bag'];
             $boards[] = ['offlinedash', 'Offline', 'users'];
