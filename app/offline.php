@@ -13,6 +13,8 @@ function om_migrate(PDO $pdo): void
         note TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '')");
     $ih = array_column($pdo->query('PRAGMA table_info(pf_invoice)')->fetchAll(), 'name');
     if ($ih && !in_array('scheme', $ih, true)) { $pdo->exec("ALTER TABLE pf_invoice ADD COLUMN scheme TEXT NOT NULL DEFAULT ''"); }
+    // Manager approval of the PI: 1 = approved (all old proformas), 0 = waiting for the manager, 2 = sent back.
+    foreach (['pi_ok' => 'INTEGER NOT NULL DEFAULT 1', 'pi_by' => "TEXT NOT NULL DEFAULT ''", 'pi_at' => "TEXT NOT NULL DEFAULT ''", 'pi_note' => "TEXT NOT NULL DEFAULT ''"] as $c => $d) { if ($ih && !in_array($c, $ih, true)) { $pdo->exec("ALTER TABLE pf_invoice ADD COLUMN $c $d"); } }
 }
 function om_is_admin(array $u): bool { return in_array($u['role'] ?? '', ['admin', 'ceo'], true); }
 function om_is_manager(array $u): bool { return om_is_admin($u) || strcasecmp((string)($u['designation'] ?? ''), OM_DESIG) === 0; }

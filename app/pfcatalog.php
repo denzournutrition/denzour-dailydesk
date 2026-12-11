@@ -110,7 +110,7 @@ function pf_products(bool $onlyActive = true): array
     return db()->query('SELECT * FROM pf_product' . ($onlyActive ? ' WHERE active = 1' : '') . ' ORDER BY name')->fetchAll();
 }
 
-function pf_pending_count(): int { return (int)db()->query("SELECT COUNT(*) FROM pf_pay WHERE status = 'pending' AND amount > 0")->fetchColumn(); }
+function pf_pending_count(): int { return (int)db()->query("SELECT COUNT(*) FROM pf_pay p JOIN pf_invoice i ON i.id = p.invoice_id WHERE p.status = 'pending' AND p.amount > 0 AND i.pi_ok = 1")->fetchColumn(); }
 
 /** Payment state of one proforma: none | pending | advance | paid. */
 function pf_pay_state(float $total, float $appr, float $pend): string

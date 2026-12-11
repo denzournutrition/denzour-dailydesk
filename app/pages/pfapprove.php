@@ -8,6 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st = $pdo->prepare('SELECT rowid AS id, invoice_id, status FROM pf_pay WHERE rowid = ?'); $st->execute([$pid]); $p = $st->fetch();
     if (!$p) { flash('error', 'Payment not found.'); }
     elseif ($act === 'reject' && $note === '') { flash('error', 'Write a short reason so the seller knows what to fix.'); }
+    elseif ($act === 'approve' && !(int)$pdo->query('SELECT pi_ok FROM pf_invoice WHERE id = ' . (int)$p['invoice_id'])->fetchColumn()) { flash('error', 'The manager has not approved this PI yet.'); }
     elseif (in_array($act, ['approve', 'reject', 'undo'], true)) {
         $new = ['approve' => 'approved', 'reject' => 'rejected', 'undo' => 'pending'][$act];
         $pdo->prepare('UPDATE pf_pay SET status = ?, approved_by = ?, approved_at = ?, note = ? WHERE rowid = ?')->execute([$new, $act === 'undo' ? '' : $me['name'], $act === 'undo' ? '' : date('Y-m-d H:i:s'), $act === 'reject' ? $note : '', $pid]);
@@ -19,12 +20,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $tab = in_array($_GET['tab'] ?? '', ['pending', 'approved', 'rejected'], true) ? $_GET['tab'] : 'pending';
 $P = period_pick(); $f = $P['from']; $t = $P['to'];
 $one = function (string $sql, array $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); };
-$wait = $one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM pf_pay WHERE status = 'pending' AND amount > 0")[0];
+$wait = $one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM pf_pay WHERE status = 'pending' AND amount > 0 AND invoice_id IN (SELECT id FROM pf_invoice WHERE pi_ok = 1)")[0];
 $ok = $one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM pf_pay WHERE status = 'approved' AND substr(approved_at,1,10) BETWEEN ? AND ?", [$f, $t])[0];
 $bk = $one("SELECT COUNT(*) n, COALESCE(SUM(amount),0) s FROM pf_pay WHERE status = 'rejected' AND substr(approved_at,1,10) BETWEEN ? AND ?", [$f, $t])[0];
 $by = $one("SELECT i.seller, COUNT(*) n, SUM(p.amount) s FROM pf_pay p JOIN pf_invoice i ON i.id = p.invoice_id WHERE p.status = 'approved' AND substr(p.approved_at,1,10) BETWEEN ? AND ? GROUP BY i.seller ORDER BY s DESC", [$f, $t]);
 $when = $tab === 'pending' ? '' : ' AND substr(p.approved_at,1,10) BETWEEN ? AND ?';
-$rows = $one('SELECT p.rowid AS id, p.*, i.no, i.cust_name, i.seller, i.total, i.card_fee FROM pf_pay p JOIN pf_invoice i ON i.id = p.invoice_id WHERE p.status = ? AND p.amount > 0' . $when . ' ORDER BY ' . ($tab === 'pending' ? 'p.day' : 'p.approved_at') . ' DESC, p.rowid DESC LIMIT 300', $tab === 'pending' ? [$tab] : [$tab, $f, $t]);
+$rows = $one('SELECT p.rowid AS id, p.*, i.no, i.cust_name, i.seller, i.total, i.card_fee FROM pf_pay p JOIN pf_invoice i ON i.id = p.invoice_id WHERE i.pi_ok = 1 AND p.status = ? AND p.amount > 0' . $when . ' ORDER BY ' . ($tab === 'pending' ? 'p.day' : 'p.approved_at') . ' DESC, p.rowid DESC LIMIT 300', $tab === 'pending' ? [$tab] : [$tab, $f, $t]);
 $kpi = fn(string $l, string $v, string $s = '') => '<div class="kpi"><div class="kpi__top"><span class="kpi__l">' . h($l) . '</span></div><div class="kpi__v">' . h($v) . '</div><div class="kpi__s">' . h($s) . '</div></div>';
 layout_head('Payment approval');
 ?>

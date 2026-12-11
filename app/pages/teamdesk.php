@@ -4,9 +4,10 @@ defined('DD') or exit;
 $pdo = db(); $me = user(); $today = today();
 if (!om_is_manager($me)) { http_response_code(403); layout_head('Not allowed'); echo '<div class="card"><h1>Not allowed</h1><p class="muted">This desk is for the Offline Manager.</p></div>'; layout_foot(); exit; }
 $isAdmin = om_is_admin($me);
-$tab = in_array($_GET['tab'] ?? '', ['team', 'targets', 'schemes'], true) ? (string)$_GET['tab'] : 'dash';
+$tab = in_array($_GET['tab'] ?? '', ['pi', 'team', 'targets', 'schemes'], true) ? (string)$_GET['tab'] : 'dash';
 $members = om_members($me);
 $memIds = array_map(fn($u) => (int)$u['id'], $members);
+$memSql = $memIds ? implode(',', $memIds) : '0';
 $q = function (string $sql, array $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -24,6 +25,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($act === 'remove_member' && $uid && ($isAdmin || in_array($uid, $memIds, true))) {
         $pdo->prepare('UPDATE users SET reports_to = 0 WHERE id = ?')->execute([$uid]); flash('ok', 'Removed from the team.');
+    } elseif (in_array($act, ['pi_approve', 'pi_reject', 'pi_undo'], true)) {
+        $iid = (int)($_POST['iid'] ?? 0); $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 200);
+        $inv = $q('SELECT id, no, seller_id FROM pf_invoice WHERE id = ?', [$iid])[0] ?? null;
+        if (!$inv || !($isAdmin || in_array((int)$inv['seller_id'], $memIds, true))) { flash('error', 'That proforma is not in your team.'); }
+        elseif ($act === 'pi_reject' && $note === '') { flash('error', 'Write a short reason so the caller knows what to fix.'); }
+        else {
+            $v = ['pi_approve' => 1, 'pi_reject' => 2, 'pi_undo' => 0][$act];
+            $pdo->prepare('UPDATE pf_invoice SET pi_ok = ?, pi_by = ?, pi_at = ?, pi_note = ? WHERE id = ?')->execute([$v, $act === 'pi_undo' ? '' : $me['name'], $act === 'pi_undo' ? '' : $now, $act === 'pi_reject' ? $note : '', $iid]);
+            flash('ok', $inv['no'] . ($act === 'pi_approve' ? ' approved. It now goes to finance for payment approval and counts as a sale.' : ($act === 'pi_reject' ? ' sent back.' : ' moved back to waiting.')));
+        }
     } elseif ($act === 'targets') {
         $t = ct_targets();
         foreach ((array)($_POST['t'] ?? []) as $person => $r) {
@@ -49,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $P = period_pick(); $f = $P['from']; $t = $P['to'];
 $span = (int)round((strtotime($t) - strtotime($f)) / 86400) + 1;
 $persons = array_column($members, 'person');
+$piWait = (int)$q("SELECT COUNT(*) FROM pf_invoice WHERE pi_ok = 0 AND status = 'active' AND seller_id IN ($memSql)")[0]['COUNT(*)'];
 $inr = fn($n) => 'Rs. ' . number_format((float)$n, 0, '.', ',');
 $tot = ['calls' => 0, 'interested' => 0, 'orders' => 0, 'revenue' => 0.0, 'appr' => 0.0, 'pend' => 0.0, 'overdue' => 0, 'tcalls' => 0, 'trev' => 0.0];
 $rows = [];
@@ -84,7 +96,7 @@ layout_head('Offline manager desk');
 </style>
 <div class="pagehead"><div><h1>Offline manager desk</h1><p class="muted"><?= count($members) ?> in the team<?= $isAdmin ? ' (all callers)' : '' ?> · track calls and sales, manage the team, targets, MRP and schemes</p></div>
 <div class="actions"><a class="btn btn--ghost" href="<?= h(url('pfproducts')) ?>">Products &amp; MRP</a> <a class="btn btn--ghost" href="<?= h(url('pfreport')) ?>">Sales reports</a></div></div>
-<nav class="om-nav"><?php foreach (['dash' => 'Dashboard', 'team' => 'Team', 'targets' => 'Targets', 'schemes' => 'Special schemes'] as $k => $l): ?><a class="<?= $tab === $k ? 'on' : '' ?>" href="<?= h(url('teamdesk', $k === 'dash' ? [] : ['tab' => $k])) ?>"><?= h($l) ?></a><?php endforeach; ?></nav>
+<nav class="om-nav"><?php foreach (['dash' => 'Dashboard', 'pi' => 'PI approval' . ($piWait ? ' (' . $piWait . ')' : ''), 'team' => 'Team', 'targets' => 'Targets', 'schemes' => 'Special schemes'] as $k => $l): ?><a class="<?= $tab === $k ? 'on' : '' ?>" href="<?= h(url('teamdesk', $k === 'dash' ? [] : ['tab' => $k])) ?>"><?= h($l) ?></a><?php endforeach; ?></nav>
 
 <?php if ($tab === 'dash'): ?>
 <div class="card card--wide"><?= period_bar('teamdesk', $P) ?></div>
@@ -96,6 +108,7 @@ $pct = fn($a, $b) => $b > 0 ? min(100, (int)round($a * 100 / $b)) : 0; ?>
  <div><span>Orders</span><b><?= number_format($tot['orders']) ?></b><span><?= $tot['calls'] ? round($tot['orders'] * 100 / $tot['calls'], 1) . '% of calls' : '&nbsp;' ?></span></div>
  <div><span>Sales (proformas)</span><b><?= h($inr($tot['revenue'])) ?></b><span><?= $tot['trev'] ? $pct($tot['revenue'], $tot['trev']) . '% of target' : '&nbsp;' ?></span></div>
  <div><span>Payment approved</span><b><?= h($inr($tot['appr'])) ?></b><span><?= h($inr($pp['a'])) ?> waiting (<?= (int)$pp['n'] ?>)</span></div>
+ <div><span>PIs waiting for you</span><b><?= $piWait ?></b><span><a href="<?= h(url('teamdesk', ['tab' => 'pi'])) ?>">Review</a></span></div>
  <div><span>Overdue follow-ups</span><b><?= number_format($tot['overdue']) ?></b><span>across the team</span></div>
 </div>
 <div class="card card--wide"><h2 style="margin-top:0">Team performance · <?= h($P['label']) ?></h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th class="r">Calls</th><th>vs target</th><th class="r">Interested</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Approved</th><th class="r">Pending</th><th class="r">Overdue</th></tr></thead><tbody>
@@ -107,6 +120,20 @@ $pct = fn($a, $b) => $b > 0 ? min(100, (int)round($a * 100 / $b)) : 0; ?>
 <?php if ($days): ?><div class="card card--wide"><h2 style="margin-top:0">Day by day</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="r">Calls</th><th class="r">Orders</th></tr></thead><tbody><?php foreach (array_reverse($days, true) as $d => $v): ?><tr><td><?= h(fmt_date($d)) ?></td><td class="r"><?= $v[0] ?></td><td class="r"><?= $v[1] ?></td></tr><?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <?php if ($sch): ?><div class="card card--wide"><h2 style="margin-top:0">Schemes used</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Scheme</th><th class="r">Proformas</th><th class="r">Sales</th></tr></thead><tbody><?php foreach ($sch as $s): ?><tr><td><?= h($s['scheme']) ?></td><td class="r"><?= (int)$s['n'] ?></td><td class="r"><?= h($inr($s['rev'])) ?></td></tr><?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <?php endif; ?>
+
+<?php elseif ($tab === 'pi'):
+$view = ($_GET['v'] ?? '') === 'done' ? 'done' : 'wait';
+$pis = $q("SELECT i.*, COALESCE((SELECT SUM(amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status <> 'rejected'), 0) paid FROM pf_invoice i WHERE i.status = 'active' AND i.seller_id IN ($memSql) AND i.pi_ok " . ($view === 'wait' ? '= 0' : '<> 0') . ' ORDER BY ' . ($view === 'wait' ? 'i.id' : 'i.pi_at DESC') . ' LIMIT 100'); ?>
+<div class="om-nav"><a class="<?= $view === 'wait' ? 'on' : '' ?>" href="<?= h(url('teamdesk', ['tab' => 'pi'])) ?>">Waiting (<?= $piWait ?>)</a><a class="<?= $view === 'done' ? 'on' : '' ?>" href="<?= h(url('teamdesk', ['tab' => 'pi', 'v' => 'done'])) ?>">Decided</a></div>
+<div class="card card--wide"><h2 style="margin-top:0">Proforma approval</h2><p class="muted tiny">Approve a PI first. After that finance approves the payment, and only then does the sale count in reports and targets.</p>
+<?php if (!$pis): ?><p class="muted"><?= $view === 'wait' ? 'Nothing waiting. New proformas from your team will appear here.' : 'No decided proformas yet.' ?></p><?php else: ?><div class="tblwrap"><table class="tbl"><thead><tr><th>PI</th><th>Caller</th><th>Customer</th><th class="r">Total</th><th class="r">Paid so far</th><th>Scheme</th><th></th></tr></thead><tbody>
+<?php foreach ($pis as $i): ?><tr><td><strong><?= h($i['no']) ?></strong><br><span class="muted tiny"><?= h(fmt_date($i['day'])) ?></span></td><td><?= h($i['seller']) ?></td><td><?= h($i['cust_name']) ?><br><span class="muted tiny"><?= h($i['phone']) ?> · <?= h($i['city']) ?></span></td><td class="r"><?= h($inr($i['total'])) ?><?= (float)$i['card_fee'] > 0 ? '<br><span class="muted tiny">+ ' . h($inr($i['card_fee'])) . ' card charge</span>' : '' ?></td><td class="r"><?= h($inr($i['paid'])) ?></td><td><?= h($i['scheme'] ?: '-') ?></td>
+<td style="white-space:normal;min-width:230px"><a class="btn btn--sm btn--ghost" href="<?= h(url('pfpdf', ['id' => $i['id']])) ?>">View PDF</a>
+<?php if ((int)$i['pi_ok'] === 0): ?><form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="pi_approve"><input type="hidden" name="iid" value="<?= (int)$i['id'] ?>"><button class="btn btn--sm">Approve</button></form>
+<form method="post" style="margin-top:6px"><?= csrf_field() ?><input type="hidden" name="action" value="pi_reject"><input type="hidden" name="iid" value="<?= (int)$i['id'] ?>"><input name="note" placeholder="Reason to send back" style="width:150px"> <button class="btn btn--sm btn--ghost">Send back</button></form>
+<?php else: ?><span class="chip <?= (int)$i['pi_ok'] === 1 ? 'chip--ok' : 'chip--warn' ?>"><?= (int)$i['pi_ok'] === 1 ? 'Approved' : 'Sent back' ?></span> <span class="muted tiny"><?= h($i['pi_by']) ?> <?= h(substr($i['pi_at'], 0, 10)) ?><?= $i['pi_note'] ? ' · ' . h($i['pi_note']) : '' ?></span>
+<form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="pi_undo"><input type="hidden" name="iid" value="<?= (int)$i['id'] ?>"><button class="btn btn--sm btn--ghost">Undo</button></form><?php endif; ?></td></tr><?php endforeach; ?>
+</tbody></table></div><?php endif; ?></div>
 
 <?php elseif ($tab === 'team'):
 $mgrs = $isAdmin ? $q("SELECT id, name FROM users WHERE active = 1 AND (designation = ? OR role IN ('admin','ceo')) ORDER BY name", [OM_DESIG]) : [];

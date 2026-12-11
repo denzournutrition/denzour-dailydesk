@@ -157,6 +157,7 @@ function pf_save(array $in, array $u, int $id = 0): array
             $pdo->prepare('INSERT INTO pf_invoice (no, placed_at, prepared_by, created_by, day, seller_id, seller, cust_name, phone, email, gstin, address, pin, city, district, state, certificate, sample, notes, mrp_total, total, advance, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
                 ->execute(array_merge([$no, date('Y-m-d H:i:s'), (string)$u['name'], (int)$u['id']], $f, [date('Y-m-d H:i:s')]));
             $id = (int)$pdo->lastInsertId();
+            $pdo->prepare('UPDATE pf_invoice SET pi_ok = CASE WHEN (SELECT reports_to FROM users WHERE id = ?) > 0 THEN 0 ELSE 1 END WHERE id = ?')->execute([$sellerId, $id]);
         }
         $ii = $pdo->prepare('INSERT INTO pf_item (invoice_id, line, item, flavour, hsn, gst, mrp, rate, qty) VALUES (?,?,?,?,?,?,?,?,?)');
         foreach ($items as $n => $it) { $ii->execute([$id, $n, $it['item'], $it['flavour'], $it['hsn'], $it['gst'], $it['mrp'], $it['rate'], $it['qty']]); }
@@ -203,7 +204,7 @@ function pf_sales(string $from, string $to, ?int $sellerId = null): array
 {
     $sum = fn(string $st) => "COALESCE(SUM((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = '$st')), 0)";
     $sql = "SELECT i.seller_id, i.seller, COUNT(*) n, SUM(i.total) rev, SUM(i.advance) adv, " . $sum('approved') . ' appr, ' . $sum('pending') . " pend
-        FROM pf_invoice i WHERE i.status = 'active' AND i.day BETWEEN ? AND ?" . ($sellerId ? ' AND i.seller_id = ' . (int)$sellerId : '') . ' GROUP BY i.seller_id, i.seller ORDER BY rev DESC';
+        FROM pf_invoice i WHERE i.status = 'active' AND i.pi_ok = 1 AND i.day BETWEEN ? AND ?" . ($sellerId ? ' AND i.seller_id = ' . (int)$sellerId : '') . ' GROUP BY i.seller_id, i.seller ORDER BY rev DESC';
     $st = db()->prepare($sql); $st->execute([$from, $to]);
     return $st->fetchAll();
 }

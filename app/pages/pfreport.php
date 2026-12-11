@@ -12,7 +12,7 @@ $P = period_pick(); $f = $P['from']; $t = $P['to'];
 $sid = $all ? (int)($_GET['seller'] ?? 0) : (int)$me['id'];
 $noRto = !isset($_GET['inc_rto']);
 $q = function (string $sql, array $a = []) use ($pdo) { $st = $pdo->prepare($sql); $st->execute($a); return $st->fetchAll(); };
-$W = " i.day BETWEEN ? AND ?" . ($sid ? ' AND i.seller_id = ' . $sid : '') . ($noRto ? " AND i.status = 'active'" : " AND i.status <> 'cancelled'");
+$W = " i.pi_ok = 1 AND i.day BETWEEN ? AND ?" . ($sid ? ' AND i.seller_id = ' . $sid : '') . ($noRto ? " AND i.status = 'active'" : " AND i.status <> 'cancelled'");
 $A = [$f, $t];
 $apprSql = "COALESCE((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'approved'), 0)";
 $pendSql = "COALESCE((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'pending'), 0)";
