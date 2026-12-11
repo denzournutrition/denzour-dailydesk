@@ -64,7 +64,7 @@ $piWait = (int)$q("SELECT COUNT(*) FROM pf_invoice WHERE pi_ok = 0 AND status = 
 $inr = fn($n) => 'Rs. ' . number_format((float)$n, 0, '.', ',');
 $tot = ['calls' => 0, 'interested' => 0, 'orders' => 0, 'revenue' => 0.0, 'appr' => 0.0, 'pend' => 0.0, 'overdue' => 0, 'tcalls' => 0, 'trev' => 0.0];
 $rows = [];
-if ($tab === 'dash' && $members) {
+if ($tab === 'dash') {
     $board = []; foreach (ct_month_board($f, $t) as $b) { $board[$b['person']] = $b; }
     $closed = "('notint','wrong','todo','deal')";
     foreach ($members as $u) {
@@ -81,6 +81,11 @@ if ($tab === 'dash' && $members) {
     $kinds = []; foreach ($persons as $p) { foreach (ct_matrix($p, $f, $t) as $k => $m) { foreach ($m as $c => $v) { $kinds[$k][$c] = ($kinds[$k][$c] ?? 0) + $v; } } }
     // by day
     $days = []; if ($span <= 31) { for ($d = $f; $d <= min($t, $today); $d = add_days($d, 1)) { $c = 0; $o = 0; foreach ($persons as $p) { $st = ct_day_stats($p, $d); $c += (int)($st['calls'] ?? 0); $o += (int)($st['orders'] ?? ($st['deal'] ?? 0)); } $days[$d] = [$c, $o]; } }
+    // every offline sale (all callers, team or not)
+    $apS = "COALESCE((SELECT SUM(p.amount) FROM pf_pay p WHERE p.invoice_id = i.id AND p.status = 'approved'), 0)";
+    $allOff = $q("SELECT i.seller_id, i.seller, SUM(CASE WHEN i.pi_ok = 1 THEN 1 ELSE 0 END) n, SUM(CASE WHEN i.pi_ok = 1 THEN i.total ELSE 0 END) rev, SUM(CASE WHEN i.pi_ok = 1 THEN $apS ELSE 0 END) appr, SUM(CASE WHEN i.pi_ok = 0 THEN i.total ELSE 0 END) wait FROM pf_invoice i WHERE i.status = 'active' AND i.day BETWEEN ? AND ? GROUP BY i.seller_id, i.seller ORDER BY rev DESC", [$f, $t]);
+    $offTot = ['n' => 0, 'rev' => 0.0, 'appr' => 0.0, 'wait' => 0.0]; foreach ($allOff as $r) { foreach ($offTot as $k => $_) { $offTot[$k] += (float)$r[$k]; } }
+    $offDay = $q("SELECT i.day, COUNT(*) n, SUM(i.total) rev FROM pf_invoice i WHERE i.status = 'active' AND i.pi_ok = 1 AND i.day BETWEEN ? AND ? GROUP BY i.day ORDER BY i.day DESC", [$f, $t]);
     // schemes used + pending approvals
     $ids = $memIds ? implode(',', $memIds) : '0';
     $sch = $q("SELECT scheme, COUNT(*) n, SUM(total) rev FROM pf_invoice WHERE scheme != '' AND status = 'active' AND day BETWEEN ? AND ? AND seller_id IN ($ids) GROUP BY scheme ORDER BY rev DESC", [$f, $t]);
@@ -100,7 +105,7 @@ layout_head('Offline manager desk');
 
 <?php if ($tab === 'dash'): ?>
 <div class="card card--wide"><?= period_bar('teamdesk', $P) ?></div>
-<?php if (!$members): ?><div class="card card--wide"><p class="muted">No one in your team yet. Open the Team tab and add your callers.</p></div><?php else:
+<?php if (!$members): ?><div class="card card--wide"><p class="muted">No one in your team yet. Open the Team tab and add your callers.</p></div><?php endif; if (true):
 $pct = fn($a, $b) => $b > 0 ? min(100, (int)round($a * 100 / $b)) : 0; ?>
 <div class="om-k">
  <div><span>Calls</span><b><?= number_format($tot['calls']) ?></b><span><?= $tot['tcalls'] ? $pct($tot['calls'], $tot['tcalls']) . '% of ' . number_format($tot['tcalls']) . ' target' : '&nbsp;' ?></span></div>
@@ -111,12 +116,18 @@ $pct = fn($a, $b) => $b > 0 ? min(100, (int)round($a * 100 / $b)) : 0; ?>
  <div><span>PIs waiting for you</span><b><?= $piWait ?></b><span><a href="<?= h(url('teamdesk', ['tab' => 'pi'])) ?>">Review</a></span></div>
  <div><span>Overdue follow-ups</span><b><?= number_format($tot['overdue']) ?></b><span>across the team</span></div>
 </div>
+<div class="card card--wide"><h2 style="margin-top:0">All offline sales · <?= h($P['label']) ?></h2>
+<div class="om-k"><div><span>Offline sales</span><b><?= h($inr($offTot['rev'])) ?></b><span><?= (int)$offTot['n'] ?> proformas</span></div><div><span>Payment approved</span><b><?= h($inr($offTot['appr'])) ?></b><span><?= $offTot['rev'] > 0 ? round($offTot['appr'] * 100 / $offTot['rev']) . '% collected' : '&nbsp;' ?></span></div><div><span>Waiting PI approval</span><b><?= h($inr($offTot['wait'])) ?></b><span>not counted yet</span></div></div>
+<?php if ($allOff): ?><div class="tblwrap"><table class="tbl"><thead><tr><th>Seller</th><th></th><th class="r">Proformas</th><th class="r">Sales</th><th class="r">Approved</th><th class="r">Waiting PI</th></tr></thead><tbody>
+<?php foreach ($allOff as $r): $inTeam = in_array((int)$r['seller_id'], $memIds, true); ?><tr><td><strong><?= h($r['seller']) ?></strong></td><td><span class="chip <?= $inTeam ? 'chip--ok' : '' ?>"><?= $inTeam ? 'Your team' : 'Other' ?></span></td><td class="r"><?= (int)$r['n'] ?></td><td class="r"><?= h($inr($r['rev'])) ?></td><td class="r"><?= h($inr($r['appr'])) ?></td><td class="r"><?= h($inr($r['wait'])) ?></td></tr><?php endforeach; ?>
+</tbody></table></div><?php else: ?><p class="muted">No offline sales in this period.</p><?php endif; ?></div>
 <div class="card card--wide"><h2 style="margin-top:0">Team performance · <?= h($P['label']) ?></h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Caller</th><th class="r">Calls</th><th>vs target</th><th class="r">Interested</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Approved</th><th class="r">Pending</th><th class="r">Overdue</th></tr></thead><tbody>
 <?php foreach ($rows as $r): $pc = $pct($r['calls'], $r['tcalls']); ?><tr><td><strong><?= h($r['person']) ?></strong></td><td class="r"><?= $r['calls'] ?></td><td><?php if ($r['tcalls']): ?><div class="om-bar"><i style="width:<?= $pc ?>%"></i></div><span class="muted tiny"><?= $pc ?>% of <?= $r['tcalls'] ?></span><?php else: ?><span class="muted tiny">no target</span><?php endif; ?></td><td class="r"><?= $r['interested'] ?></td><td class="r"><?= $r['orders'] ?></td><td class="r"><?= h($inr($r['revenue'])) ?></td><td class="r"><?= h($inr($r['appr'])) ?></td><td class="r"><?= h($inr($r['pend'])) ?></td><td class="r"><?= $r['overdue'] ?></td></tr><?php endforeach; ?>
 </tbody></table></div></div>
 <div class="card card--wide"><h2 style="margin-top:0">By customer type</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Type</th><th class="r">Calls</th><th class="r">Picked up</th><th class="r">Interested</th><th class="r">Orders</th><th class="r">Sales</th></tr></thead><tbody>
 <?php foreach ($kinds as $k => $m): if (!$m['calls'] && !$m['orders']) { continue; } ?><tr><td><?= h($k) ?></td><td class="r"><?= (int)$m['calls'] ?></td><td class="r"><?= (int)$m['picked'] ?></td><td class="r"><?= (int)$m['interested'] ?></td><td class="r"><?= (int)$m['orders'] ?></td><td class="r"><?= h($inr($m['revenue'])) ?></td></tr><?php endforeach; ?>
 </tbody></table></div></div>
+<?php if ($offDay): ?><div class="card card--wide"><h2 style="margin-top:0">Offline sales by day</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="r">Proformas</th><th class="r">Sales</th></tr></thead><tbody><?php foreach ($offDay as $d): ?><tr><td><?= h(fmt_date($d['day'])) ?></td><td class="r"><?= (int)$d['n'] ?></td><td class="r"><?= h($inr($d['rev'])) ?></td></tr><?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <?php if ($days): ?><div class="card card--wide"><h2 style="margin-top:0">Day by day</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th class="r">Calls</th><th class="r">Orders</th></tr></thead><tbody><?php foreach (array_reverse($days, true) as $d => $v): ?><tr><td><?= h(fmt_date($d)) ?></td><td class="r"><?= $v[0] ?></td><td class="r"><?= $v[1] ?></td></tr><?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <?php if ($sch): ?><div class="card card--wide"><h2 style="margin-top:0">Schemes used</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Scheme</th><th class="r">Proformas</th><th class="r">Sales</th></tr></thead><tbody><?php foreach ($sch as $s): ?><tr><td><?= h($s['scheme']) ?></td><td class="r"><?= (int)$s['n'] ?></td><td class="r"><?= h($inr($s['rev'])) ?></td></tr><?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <?php endif; ?>
