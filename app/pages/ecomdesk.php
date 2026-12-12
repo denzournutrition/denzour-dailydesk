@@ -86,8 +86,7 @@ $csrf = csrf_field();
 layout_head('E-commerce desk');
 ?>
 <div class="pagehead">
-  <div><h1>E-commerce desk</h1><p class="muted">Upload your sales and ad spend sheet, or type the day's numbers. The dashboard updates by itself.</p></div>
-  <div class="pagehead__r"><a class="btn" href="#upload"><?= icon('upload') ?>Upload sheet</a></div>
+  <div><h1>E-commerce desk</h1><p class="muted">Type the day's numbers for each platform. The dashboard updates by itself.</p></div>
 </div>
 
 <div class="platrow" aria-label="Updated yesterday">
@@ -126,16 +125,6 @@ layout_head('E-commerce desk');
 </form>
 <?php endif; ?>
 
-<section class="card" id="upload">
-  <div class="card__h"><h2>Upload sheet</h2></div>
-  <p class="muted tiny">Excel or CSV with a Date column and Sales (or GMV) and Ad spend columns. Add a Platform column to put all platforms in one sheet, or use one tab per platform named Blinkit, Myntra, Hyugalife or Tata 1mg. Several rows for the same day are added together.</p>
-  <form method="post" enctype="multipart/form-data" action="<?= h($self) ?>" class="upform">
-    <?= $csrf ?><input type="hidden" name="action" value="upload">
-    <label class="field grow"><span>Sheet file</span><input type="file" name="sheet" accept=".xlsx,.csv" required></label>
-    <button class="btn" type="submit"><?= icon('upload') ?>Read sheet</button>
-  </form>
-</section>
-
 <form method="post" action="<?= h($self) ?>" class="card card--wide">
   <?= $csrf ?><input type="hidden" name="action" value="entry"><input type="hidden" name="day" value="<?= h($day) ?>">
   <div class="card__h"><h2>Type the day's numbers</h2>
@@ -170,9 +159,4 @@ layout_head('E-commerce desk');
   </table></div>
 </section>
 
-<?php if ($ups): ?>
-<section class="card"><div class="card__h"><h2>My uploads</h2></div>
-  <ul class="plain"><?php foreach ($ups as $u): ?><li><strong><?= h($u['filename']) ?></strong> <span class="muted tiny">· <?= h(date('j M, g:i a', strtotime($u['created_at']))) ?> · <?= (int)$u['rows_in'] ?> day-rows</span></li><?php endforeach; ?></ul></section>
-<?php endif; ?>
-<?php gsync_card('ecom', $uid, 'ecomdesk'); ?>
 <?php layout_foot();

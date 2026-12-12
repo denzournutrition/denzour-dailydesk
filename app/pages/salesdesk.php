@@ -163,26 +163,25 @@ $defFrom = date('Y-m-01', strtotime(substr($today, 0, 7) . '-01 -1 month'));
 layout_head('Sales desk');
 ?>
 <div class="pagehead">
-  <div><h1>Sales desk</h1><p class="muted"><?= $whoList ? 'Uploading for ' . h($deskU['name']) . '. Their dashboard and the team dashboard update by themselves' : 'Upload your sheet and your numbers update by themselves' ?> · <?= h(date('F Y', strtotime($month . '-01'))) ?></p></div>
-  <div class="pagehead__r"><?php if ($whoList): ?><form method="get" class="inl"><input type="hidden" name="p" value="salesdesk"><input type="hidden" name="month" value="<?= h($month) ?>"><select name="who" data-autosubmit aria-label="Sales person"><?php foreach ($whoList as $m): ?><option value="<?= (int)$m['id'] ?>" <?= (int)$m['id'] === $uid ? 'selected' : '' ?>><?= h($m['name']) ?></option><?php endforeach; ?></select></form><?php endif; ?><a class="btn" href="#upload"><?= icon('upload') ?>Upload sheet</a></div>
+  <div><h1>Sales desk</h1><p class="muted"><?= $whoList ? 'Showing ' . h($deskU['name']) . '. Their dashboard and the team dashboard update by themselves' : 'Your orders and calls are added in My role dashboard, and your numbers update by themselves' ?> · <?= h(date('F Y', strtotime($month . '-01'))) ?></p></div>
+  <div class="pagehead__r"><?php if ($whoList): ?><form method="get" class="inl"><input type="hidden" name="p" value="salesdesk"><input type="hidden" name="month" value="<?= h($month) ?>"><select name="who" data-autosubmit aria-label="Sales person"><?php foreach ($whoList as $m): ?><option value="<?= (int)$m['id'] ?>" <?= (int)$m['id'] === $uid ? 'selected' : '' ?>><?= h($m['name']) ?></option><?php endforeach; ?></select></form><?php endif; ?></div>
 </div>
 
 <?php if ($callbacks): ?>
-<section class="card card--alert" aria-label="Call back today">
-  <div class="card__h"><h2>Call back today <span class="chip chip--warn"><?= count($callbacks) ?></span></h2><span class="muted tiny">They did not pick up earlier. Call again today.</span></div>
-  <div class="tblwrap"><table class="tbl">
-    <thead><tr><th>Customer</th><th>Phone</th><th>Last tried</th><th class="r hm">Tries</th><th class="hm">Remark</th><th></th></tr></thead>
-    <tbody>
-    <?php foreach ($callbacks as $cb): $y = $cb['last_day'] === $yestDay; ?>
-      <tr><td><strong><?= h($cb['customer'] !== '' ? $cb['customer'] : 'Customer') ?></strong></td>
-        <td><a href="tel:<?= h($cb['phone']) ?>"><?= h($cb['phone']) ?></a></td>
-        <td><span class="chip <?= $y ? 'chip--warn' : 'chip--bad' ?>"><?= $y ? 'Yesterday' : h(fmt_short($cb['last_day'])) ?></span></td>
-        <td class="r hm"><?= (int)$cb['attempts'] ?></td><td class="hm tiny"><?= h(mb_substr((string)$cb['remark'], 0, 60)) ?></td>
-        <td class="r"><form method="post" action="<?= h($self) ?>" class="inl"><?= csrf_field() ?><input type="hidden" name="action" value="cbdone"><input type="hidden" name="phone" value="<?= h($cb['phone']) ?>"><button class="btn btn--ghost btn--sm" type="submit">Called</button></form></td></tr>
+<section class="card cbcard" aria-label="Call back today">
+  <div class="cbcard__h"><span class="cbcard__ic"><?= icon('clock') ?></span><div><h2>Call back today</h2><p>They did not pick up earlier. Call again today.</p></div><span class="cbcard__n"><?= count($callbacks) ?></span></div>
+  <div class="cblist">
+    <?php foreach ($callbacks as $cb): $y = $cb['last_day'] === $yestDay; $nm = $cb['customer'] !== '' ? $cb['customer'] : 'Customer'; ?>
+    <div class="cbrow">
+      <span class="cbrow__av"><?= h(mb_strtoupper(mb_substr($nm, 0, 1))) ?></span>
+      <div class="cbrow__m"><strong><?= h($nm) ?></strong><a href="tel:<?= h($cb['phone']) ?>"><?= h($cb['phone']) ?></a></div>
+      <div class="cbrow__r"><?= h(mb_substr((string)$cb['remark'], 0, 70)) ?></div>
+      <span class="cbrow__t <?= $y ? '' : 'is-old' ?>"><?= $y ? 'Yesterday' : h(fmt_short($cb['last_day'])) ?> · <?= (int)$cb['attempts'] ?>x</span>
+      <form method="post" action="<?= h($self) ?>" class="inl"><?= csrf_field() ?><input type="hidden" name="action" value="cbdone"><input type="hidden" name="phone" value="<?= h($cb['phone']) ?>"><button class="btn btn--ghost btn--sm" type="submit">Called</button></form>
+    </div>
     <?php endforeach; ?>
-    </tbody>
-  </table></div>
-  <p class="muted tiny">A customer leaves this list when you reach them, when they place an order, or when you press Called.</p>
+  </div>
+  <p class="cbcard__f">A customer leaves this list when you reach them, when they place an order, or when you press Called.</p>
 </section>
 <?php endif; ?>
 
@@ -249,17 +248,6 @@ layout_head('Sales desk');
     <strong class="kpi__v"><?= (int)$my['fromcalls'] ?></strong><span class="kpi__s"><?= $my['orders'] ? pct($my['fromcalls'], $my['orders']) . '% of your orders' : 'Matched by phone number' ?></span></div>
 </div>
 
-<section class="card" id="upload" aria-label="Upload sheet">
-  <div class="card__h"><h2>Upload your sheet</h2><span class="muted tiny">Excel (.xlsx) or CSV</span></div>
-  <p class="muted tiny">Upload the whole sales workbook. DailyDesk finds the order tabs and call tabs by itself, shows you what it found, and adds only what is new. Uploading the same file again does not double anything.</p>
-  <form method="post" enctype="multipart/form-data" action="<?= h($self) ?>" class="upform">
-    <?= csrf_field() ?><input type="hidden" name="action" value="upload">
-    <label class="field"><span>Sheet file</span><input type="file" name="sheet" accept=".xlsx,.csv" required></label>
-    <label class="field"><span>Import rows from this date</span><input type="date" name="from" value="<?= h($defFrom) ?>" max="<?= h($today) ?>"></label>
-    <button class="btn" type="submit"><?= icon('upload') ?>Read file</button>
-  </form>
-</section>
-
 <section class="card" aria-label="Day by day">
   <div class="card__h"><h2>Day by day</h2><span class="muted tiny">Type your call minutes for each day</span></div>
   <?php if (!$rows): ?><p class="muted">No days to show yet for this month.</p><?php else: ?>
@@ -286,7 +274,7 @@ layout_head('Sales desk');
 <div class="grid2">
   <section class="card" aria-label="Recent orders">
     <div class="card__h"><h2>Recent orders</h2><span class="muted tiny">Latest 10 this month</span></div>
-    <?php if (!$recent): ?><p class="muted">No orders yet. Upload your sheet to see them here.</p><?php else: ?>
+    <?php if (!$recent): ?><p class="muted">No orders yet. Add them in your role dashboard.</p><?php else: ?>
     <div class="tblwrap"><table class="tbl">
       <thead><tr><th>Date</th><th>Customer</th><th>Source</th><th class="r">Amount</th><th>Payment</th></tr></thead>
       <tbody><?php foreach ($recent as $o): ?><tr><td><?= h(fmt_short($o['order_date'])) ?></td><td><?= h($o['customer']) ?></td><td><?= h($o['source']) ?></td><td class="r"><?= h(inr((float)$o['amount'])) ?></td><td><?= h($o['payment']) ?></td></tr><?php endforeach; ?></tbody>
@@ -303,5 +291,4 @@ layout_head('Sales desk');
     <?php endforeach; endif; ?>
   </section>
 </div>
-<?php gsync_card('sales', $uid, 'salesdesk'); ?>
 <?php layout_foot();

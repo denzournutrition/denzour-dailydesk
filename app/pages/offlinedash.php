@@ -74,7 +74,6 @@ layout_head($title . ' dashboard');
   <div class="pagehead__r"><?= $tab('offline', 'Offline') ?> <?= $tab('bhanu', 'Bhanu credit offline') ?> <?= period_bar('offlinedash', $P, $bh ? ['v' => 'bhanu'] : []) ?></div>
 </div>
 
-<?php if (!$bh && ($sn = setting('off_sync_note')) !== ''): ?><p class="muted tiny" style="margin:-6px 0 10px">Google sheet: <?= h(substr($sn, 0, 16)) ?> · <?= h(substr($sn, 17)) ?></p><?php endif; ?>
 <?php if ($bh && $hasB2b): ?><div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach (['overview' => 'Overview', 'reminders' => 'Reminders', 'distributors' => 'Distributors', 'followups' => 'Follow-ups', 'legal' => 'Legal and blocked', 'pipeline' => 'Pipeline', 'invoices' => 'Invoices (CSV)'] as $tk => $tl): ?><a class="btn btn--sm <?= $tk === 'invoices' ? '' : 'btn--ghost' ?>" href="<?= h(url('offlinedash', ['v' => 'bhanu', 't' => $tk])) ?>"><?= h($tl) ?></a> <?php endforeach; ?></div><?php endif; ?>
 <?php if (!$rows): ?>
 <section class="card"><p class="muted">No <?= h($title) ?> invoices in this period.<?= $bh ? ' Until you upload Bhanu\'s file, his figure comes from the main sale sheet.' : '' ?></p></section>
@@ -175,10 +174,4 @@ layout_head($title . ' dashboard');
   <?php foreach ($rows as $r): ?><tr><td class="muted tiny"><?= h(preg_replace('/^B:/', '', $r['no'])) ?></td><td><?= h(fmt_date($r['day'])) ?></td><td><?= h($r['customer']) ?></td><?php if (!$bh): ?><td><?= h($r['seller']) ?></td><td><?= h($r['status']) ?></td><?php endif; ?><td class="r"><?= h(inr((float)$r['total'])) ?></td><td class="r"><?= h(inr((float)$r['advance'])) ?></td><td class="r"><?= h(inr((float)$r['balance'])) ?></td></tr><?php endforeach; ?></tbody></table></div></section>
 <?php endif; ?>
 
-<?php if ($canUp): ?>
-<section class="card"><h2>Upload <?= h($title) ?> invoices</h2>
-  <p class="muted tiny">Upload the latest CSV any time. Invoices on the same dates are replaced, so nothing is counted twice. The total is added to <strong>Offline</strong> on the Sales overview<?= $bh ? ' as its own line, replacing Bhanu\'s figure from the main sale sheet for the dates covered' : '' ?>. Needs a Date column and a Total (or Amount) column; Customer, Phone, Seller, Status, Advance (or Received) and Balance are used when present.</p>
-  <form method="post" enctype="multipart/form-data" class="formrow"><?= csrf_field() ?><label class="field grow"><span>CSV file</span><input type="file" name="csv" accept=".csv,text/csv" required></label><button class="btn" type="submit">Import</button></form>
-</section>
-<?php endif; ?>
 <?php layout_foot();

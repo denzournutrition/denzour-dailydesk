@@ -492,7 +492,7 @@ function layout_head(string $title, string $bodyClass = ''): void
             $nav[] = [$my || $desks ? 'Dashboards' : 'Workspace', $boards];
         }
         if ($u['role'] === 'admin') {
-            $nav[] = ['Admin', [['people', 'People', 'users'], ['allreports', 'All reports', 'list'], ['salestargets', 'Sales targets', 'target'], ['routine', 'Daily routine', 'list'], ['holidays', 'Holidays', 'calendar'], ['gsync', 'Google Sheets', 'upload'], ['conn', 'Connections', 'widget'], ['update', 'Update', 'upload']]];
+            $nav[] = ['Admin', [['people', 'People', 'users'], ['allreports', 'All reports', 'list'], ['salestargets', 'Sales targets', 'target'], ['routine', 'Daily routine', 'list'], ['holidays', 'Holidays', 'calendar'], ['conn', 'Connections', 'widget'], ['update', 'Update', 'upload']]];
         }
     }
     ?><!doctype html>
@@ -506,6 +506,7 @@ function layout_head(string $title, string $bodyClass = ''): void
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap">
 <link rel="icon" type="image/png" href="<?= h(asset('logo-mark.png')) ?>">
 <link rel="stylesheet" href="<?= h(asset('style.css')) ?>">
+<?php if ($u) { $bodyClass = trim($bodyClass . ' prem'); } ?><link rel="stylesheet" href="<?= h(asset('premium.css')) ?>">
 </head>
 <body class="<?= h($bodyClass) ?>">
 <?php if ($u): ?>
@@ -540,7 +541,7 @@ function layout_head(string $title, string $bodyClass = ''): void
 <?php if ($u && $u['role'] === 'employee' && $page !== 'report'): foreach (report_reminders($u) as [$rt, $rl]): ?>
   <div class="flash flash--info remind" role="status"><?= icon('clock') ?><span><?= h($rt) ?></span><a class="btn btn--sm" href="<?= h($rl) ?>">Open daily report</a></div>
 <?php endforeach; endif; ?>
-<?php if ($u && $u['role'] === 'employee' && in_array($page, ['report', 'salesdesk', 'ecomdesk', 'history', 'channels'], true)):
+<?php if ($u && $u['role'] === 'employee' && in_array($page, ['report', 'salesdesk', 'ecomdesk', 'history', 'channels', 'proforma', 'pfreport'], true)):
     $hr = (int)date('G'); $greet = $hr < 12 ? 'Good morning' : ($hr < 17 ? 'Good afternoon' : 'Good evening');
     $first = explode(' ', trim((string)$u['name']))[0]; ?>
   <section class="hello">

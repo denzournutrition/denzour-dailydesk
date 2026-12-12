@@ -62,8 +62,7 @@ layout_head('Targets');
 ?>
 <div class="pagehead">
   <div><h1><?= $isAll ? 'Targets and pace' : 'My target' ?></h1>
-    <p class="muted"><?= $isAll ? 'Everyone\'s monthly target, what they have achieved, and whether they are on pace. Read from the connected Google Sheet.' : 'Your monthly target, what you have achieved, and the pace you need to hit it.' ?></p></div>
-  <?php if ($u['role'] === 'admin'): ?><a class="btn btn--ghost btn--sm" href="<?= h(url('gsync')) ?>"><?= icon('upload') ?>Google Sheet</a><?php endif; ?>
+    <p class="muted"><?= $isAll ? 'Everyone\'s monthly target, what they have achieved, and whether they are on pace.' : 'Your monthly target, what you have achieved, and the pace you need to hit it.' ?></p></div>
 </div>
 <?php s_month_filter('track', $month); ?>
 

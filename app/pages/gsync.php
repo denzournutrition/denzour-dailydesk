@@ -1,6 +1,7 @@
 <?php
 defined('DD') or exit;
 
+redirect(home_for(user()));
 $pdo = db();
 $self = url('gsync');
 $kinds = ['targets' => 'Targets and daily tracker (everyone)', 'sales' => 'Sales (orders and calls)', 'ecom' => 'E-commerce (Blinkit, Myntra, Hyugalife, Tata 1mg)'];

@@ -77,5 +77,5 @@ if ($byT || $byP): ?>
   <?php endforeach; ?>
 </div>
 <?php endif; ?>
-<p class="muted tiny">Source: the "Log" tab of the editor's Google Sheet, read every 5 minutes. Rows marked "(example)" are ignored. Delivered metrics count videos with status Done and a Delivered date inside the chosen dates.</p>
+
 <?php layout_foot();

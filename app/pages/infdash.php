@@ -31,11 +31,11 @@ $meta = []; foreach ($q('SELECT k, v FROM inf_meta') as $r) { $meta[$r['k']] = $
 layout_head('Influencers');
 ?>
 <div class="pagehead">
-  <div><h1>Influencers</h1><p class="muted">Bhanu Verma: influencer-code sales, cost, payouts and barter · <?= h($mLabel) ?><?= isset($meta['synced_at']) ? ' · sheet read ' . h(fmt_date(substr($meta['synced_at'], 0, 10))) . ' ' . h(substr($meta['synced_at'], 11, 5)) : '' ?></p></div>
+  <div><h1>Influencers</h1><p class="muted">Bhanu Verma: influencer-code sales, cost, payouts and barter · <?= h($mLabel) ?></p></div>
   <div class="pagehead__r"><?= period_bar('infdash', $PR, ['t' => $tabNow]) ?><a class="btn btn--ghost btn--sm" href="<?= h(url('infdash', ['t' => $tabNow, 'month' => 'all'])) ?>">All months</a></div>
 </div>
 <?php if (!$has): ?>
-<section class="card"><p class="muted">No influencer data yet. The workbook is linked under Admin, Google Sheets ("Influencers (Bhanu Verma)") and is read every 5 minutes; press Sync now there to read it immediately.</p></section>
+<section class="card"><p class="muted">No influencer data yet. The influencer manager adds orders in the Online sales team dashboard.</p></section>
 <?php layout_foot(); return; endif; ?>
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabs as $tk => $tl): ?><a class="btn btn--sm <?= $tk === $tabNow ? '' : 'btn--ghost' ?>" href="<?= h(url('infdash', ['t' => $tk] + $keep)) ?>"><?= h($tl) ?></a> <?php endforeach; ?></div>
 

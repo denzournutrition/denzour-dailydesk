@@ -138,6 +138,7 @@ function gsync_run(int $id): string
 /** Runs every link that is due. Called after a page has been sent, and by the cron URL. */
 function gsync_run_due(): int
 {
+    return 0;   // Google Sheet sync is switched off
     $n = 0;
     $now = time();
     foreach (db()->query('SELECT id, every_min, last_run FROM gsync_links WHERE enabled = 1 ORDER BY last_run ASC, id ASC')->fetchAll() as $l) {   // longest-waiting first, so the first links cannot starve the rest
@@ -151,6 +152,7 @@ function gsync_run_due(): int
 /** Cheap hook for normal page views: at most one check a minute, runs after the response is sent. */
 function gsync_auto(): void
 {
+    return;   // Google Sheet sync is switched off
     $dir = dirname(__DIR__) . '/data/';
     $cronAge = time() - (int)@filemtime($dir . 'gsync.cron');
     if ($cronAge < 900) { return; }                       // the cPanel cron is syncing; page views stay fast
@@ -169,6 +171,7 @@ function gsync_auto(): void
 /** Self-service card for a desk page: the person connects their own Google Sheet. */
 function gsync_card(string $kind, int $uid, string $back): void
 {
+    return;   // Google Sheet sync is switched off: every role fills its own dashboard
     $st = db()->prepare('SELECT * FROM gsync_links WHERE kind = ? AND user_id = ? ORDER BY id');
     $st->execute([$kind, $uid]);
     $links = $st->fetchAll();

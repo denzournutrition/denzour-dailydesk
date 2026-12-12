@@ -74,12 +74,7 @@ layout_head('Website and offline sales');
 
 <?php $om = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? '')) ? $_GET['month'] : substr($today, 0, 7); $osel = offline_by_seller($om . '-01', $om . '-31'); $ost = $pdo->prepare("SELECT status, COUNT(*) n, SUM(total) t, SUM(balance) b FROM offline_orders WHERE day BETWEEN ? AND ? GROUP BY status ORDER BY t DESC"); $ost->execute([$om . '-01', $om . '-31']); $ost = $ost->fetchAll(); ?>
 <section class="card card--wide">
-  <h2>Offline sales: import invoices</h2>
-  <p class="muted tiny">Upload the offline team's invoice CSV (No, Date, Customer, Phone, Seller, Order Status, Courier / Note, Total, Advance, Balance). Upload the latest file any time: invoices in the same dates are replaced, so nothing is counted twice. Daily totals go to the <strong>Offline</strong> channel. Bhanu's sheet line is separate and shows as <strong>Bhanu credit offline</strong>.</p>
-  <form method="post" enctype="multipart/form-data" class="formrow"><?= $csrf ?><input type="hidden" name="action" value="offimport">
-    <label class="field"><span>For</span><select name="stream"><option value="offline">Offline (team)</option><option value="bhanu">Bhanu credit offline</option></select></label>
-    <label class="field grow"><span>CSV file</span><input type="file" name="csv" accept=".csv,text/csv" required></label>
-    <button class="btn" type="submit">Import</button></form>
+  <h2>Offline sales by seller</h2>
   <?php if ($osel): $ot = array_sum(array_column($osel, 'sales')); ?>
   <form method="get" class="formrow" style="margin-top:12px"><input type="hidden" name="p" value="channels"><label class="field"><span>Month</span><input type="month" name="month" value="<?= h($om) ?>" data-autosubmit></label></form>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Seller</th><th class="r">Invoices</th><th class="r">Sales</th><th class="r">Advance received</th><th class="r">Balance due</th></tr></thead><tbody>

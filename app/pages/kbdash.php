@@ -37,7 +37,7 @@ layout_head('Order desk');
 </div>
 <?php foreach ($meta as $m): if (!$m['last_ok'] && $m['last_msg'] !== ''): ?><p class="tiny" style="color:var(--bad,#c0392b)"><?= h($m['label']) ?>: <?= h($m['last_msg']) ?></p><?php endif; endforeach; ?>
 <?php if (!$q('SELECT 1 FROM kb_conf LIMIT 1') && !$q('SELECT 1 FROM kb_off LIMIT 1')): ?>
-<section class="card"><p class="muted">Nothing read yet. Both sheets are linked under Admin, Google Sheets ("Khushboo · Order confirmation" and "Khushboo · Order details") and are read every 10 minutes. Press Sync now there to read them immediately. Each must be shared as "Anyone with the link: Viewer".</p></section>
+<section class="card"><p class="muted">Nothing here yet. The order processing role adds orders in the Online sales team dashboard.</p></section>
 <?php layout_foot(); return; endif; ?>
 
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabs as $tk => $tl): ?><a class="btn btn--sm <?= $tk === $tabNow ? '' : 'btn--ghost' ?>" href="<?= h(url('kbdash', ['t' => $tk, 'month' => $ym])) ?>"><?= h($tl) ?></a> <?php endforeach; ?></div>

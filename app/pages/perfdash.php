@@ -32,7 +32,7 @@ layout_head('Performance');
 </div>
 <?php foreach ($meta as $m): if (!$m['last_ok'] && $m['last_msg'] !== ''): ?><p class="tiny" style="color:var(--bad,#c0392b)"><?= h($m['label']) ?>: <?= h($m['last_msg']) ?></p><?php endif; endforeach; ?>
 <?php if (!$months): ?>
-<section class="card"><p class="muted">Nothing read yet. The Performance Report sheet is linked under Admin, Google Sheets ("Performance report") and is read every 30 minutes. Press Sync now there to read it immediately. It must be shared as "Anyone with the link: Viewer".</p></section>
+<section class="card"><p class="muted">Nothing here yet. The performance marketer adds daily numbers in the Online sales team dashboard.</p></section>
 <?php layout_foot(); return; endif; ?>
 <?php
 $lastDt = $ym . '-' . sprintf('%02d', (int)$M['last']); $age = (int)round((strtotime($today) - strtotime($lastDt)) / 86400);

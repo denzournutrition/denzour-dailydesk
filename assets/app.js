@@ -129,3 +129,15 @@
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   renumber(); recalc();
 })();
+
+/* Sheet entry: live preview panel */
+(function () {
+  var f = document.querySelector('.ent-form'); if (!f) { return; }
+  function val(n) { var e = f.querySelector('[data-pv="' + n + '"]'); if (!e) { return ''; } return e.tagName === 'SELECT' ? (e.options[e.selectedIndex] ? e.options[e.selectedIndex].text : '') : e.value; }
+  function upd() {
+    f.querySelectorAll('[data-pvout]').forEach(function (o) { var v = val(o.getAttribute('data-pvout')); o.textContent = v && v !== '(none)' ? v : '-'; });
+    var a = f.querySelector('[data-pvamt]');
+    if (a) { var n = parseFloat(String(val(a.getAttribute('data-pvamt'))).replace(/,/g, '')) || 0; a.textContent = a.textContent.split(':')[0] + ': ' + n.toLocaleString('en-IN'); }
+  }
+  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+})();

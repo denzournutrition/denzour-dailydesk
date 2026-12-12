@@ -68,14 +68,21 @@ layout_head($lane ? OT_LANES[$lane][0] : 'Online team');
 <p><button class="btn">Save targets</button></p></form>
 
 <?php else: ?>
-<div class="pagehead">
-  <div><h1><?= $lane ? h(OT_LANES[$lane][0]) : 'Online sales team' ?></h1><p class="muted"><?= $lane ? h(OT_LANES[$lane][1]) : 'One dashboard for each role, filled in here every day' ?> · <?= h($P['label']) ?></p></div>
-  <div class="pagehead__r">
-    <?php if ($lane && ($mayAll || count($myLanes) > 1)): ?><a class="btn btn--sm btn--ghost" href="<?= h(url('onlineteam')) ?>">All roles</a><?php endif; ?>
-    <?php if ($lane && OT_LANES[$lane][2] && $mayAll): ?><a class="btn btn--sm btn--ghost" href="<?= h(url(OT_LANES[$lane][2])) ?>">Sheet dashboard</a><?php endif; ?>
-    <?php if ($isAdm): ?><a class="btn btn--sm btn--ghost" href="<?= h(url('onlineteam', ['tab' => 'targets'])) ?>">Set targets</a><?php endif; ?>
+<?php $hr = (int)date('G'); $greet = $hr < 12 ? 'Good morning' : ($hr < 17 ? 'Good afternoon' : 'Good evening'); $first = explode(' ', trim((string)$me['name']))[0];
+$heroK = $lane ? array_slice(ot_kpis($lane, $f, $t), 0, 3) : []; ?>
+<section class="phero">
+  <div class="phero__top">
+    <div><span class="phero__eye"><?= h(fmt_date($today, true)) ?> · <?= h($P['label']) ?></span>
+      <h1><?= $lane ? h(OT_LANES[$lane][0]) : 'Online sales team' ?></h1>
+      <p><?= $lane ? h($greet . ', ' . $first . '. ' . OT_LANES[$lane][1] . '.') : h($greet . ', ' . $first . '. One dashboard for every role, filled in here each day.') ?></p></div>
+    <div class="phero__a">
+      <?php if ($lane && ($mayAll || count($myLanes) > 1)): ?><a class="btn btn--sm btn--ghost" href="<?= h(url('onlineteam')) ?>">All roles</a><?php endif; ?>
+      <?php if ($lane && OT_LANES[$lane][2] && $mayAll): ?><a class="btn btn--sm btn--ghost" href="<?= h(url(OT_LANES[$lane][2])) ?>">Detailed dashboard</a><?php endif; ?>
+      <?php if ($isAdm): ?><a class="btn btn--sm" href="<?= h(url('onlineteam', ['tab' => 'targets'])) ?>">Set targets</a><?php endif; ?>
+    </div>
   </div>
-</div>
+  <?php if ($heroK): ?><div class="phero__stats"><?php foreach ($heroK as $i => $k): ?><div class="phero__st <?= $i === 0 ? 'is-gold' : '' ?>"><span><?= h($k[1]) ?></span><b><?= h(ot_fmt($k[2], $k[3])) ?></b><small><?= h($k[4]) ?></small></div><?php endforeach; ?></div><?php endif; ?>
+</section>
 <?php if ($lane): $tabsL = $mayAll ? array_keys(OT_LANES) : $myLanes; if (count($tabsL) > 1): ?>
 <div class="pagehead__r" style="margin:-4px 0 14px;flex-wrap:wrap"><?php foreach ($tabsL as $ml): ?><a class="btn btn--sm <?= $ml === $lane ? '' : 'btn--ghost' ?>" href="<?= h(url('onlineteam', ['lane' => $ml, 'range' => $P['key'], 'month' => $P['month']])) ?>"><?= h(OT_LANES[$ml][0]) ?></a><?php endforeach; ?></div><?php endif; endif; ?>
 <div style="margin:0 0 14px"><?= period_bar('onlineteam', $P, $lane ? ['lane' => $lane] : []) ?></div>
@@ -102,7 +109,7 @@ $bt = $pdo->prepare('SELECT c1, COUNT(*) n, SUM(qty) q, SUM(hours) h FROM ot_wor
 $bs = $pdo->prepare('SELECT status, COUNT(*) n FROM ot_work WHERE lane = ? AND day BETWEEN ? AND ? GROUP BY status'); $bs->execute([$lane, $f, $t]); $bs = $bs->fetchAll();
 $pctK = array_values(array_filter($kp, fn($k) => $k[3] === 'pct'));
 ?>
-<div class="kpis kpis--4"><?php foreach ($kp as $k) { echo $kpiHtml($k); } ?></div>
+<?php $kpRest = array_slice($kp, 3); if ($kpRest): ?><div class="kpis kpis--4"><?php foreach ($kpRest as $k) { echo $kpiHtml($k); } ?></div><?php endif; ?>
 
 <div class="chgrid chgrid--2">
   <section class="card"><div class="card__h"><h2><?= h($sl) ?> by day</h2><span class="muted tiny"><?= h($P['label']) ?></span></div>
@@ -122,21 +129,30 @@ $ledRows = ot_led_rows($lane, $led, $me, $mayAll, $f, $t, $q);
 $paused = ot_lane_kinds($lane) && ot_sheet_paused(ot_lane_kinds($lane)[0]);
 $whoList = $isAdm ? ($pp ?: $pdo->query("SELECT id, name FROM users WHERE active = 1 AND role = 'employee' ORDER BY name")->fetchAll()) : [];
 $needsWho = in_array($LD['table'], ['sales_orders', 'sales_calls', 'cr_log', 'gw_log'], true); ?>
-<section class="card"><div class="card__h"><h2>Sheet entry</h2><span class="muted tiny">the same columns as the Google Sheet · saved straight into the dashboards</span></div>
-<div class="pagehead__r" style="margin:0 0 14px;flex-wrap:wrap"><?php foreach ($leds as $lk2 => $L2): ?><a class="btn btn--sm <?= $lk2 === $led ? '' : 'btn--ghost' ?>" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $lk2, 'range' => $P['key'], 'month' => $P['month']])) ?>"><?= h($L2['label']) ?></a><?php endforeach; ?></div>
-<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="led_save"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="rid" value="<?= $erow ? (int)$erow['_id'] : 0 ?>">
-<div class="formrow"><?php foreach ($LD['fields'] as $fd): [$c, $lb, $ty] = $fd; $opts = $fd[3] ?? []; $req = !empty($fd[4]); $val = $erow[$c] ?? ($ty === 'date' && $req ? $today : ''); if ($ty === 'bool') { $val = $erow ? (int)$erow[$c] : ($c === 'connected' ? 1 : 0); } ?>
-<label class="field <?= $ty === 'long' ? 'grow' : '' ?>"><span><?= h($lb) ?><?= $req ? ' *' : '' ?></span>
-<?php if ($ty === 'sel'): ?><select name="<?= h($c) ?>"><?php foreach ($opts as $o): ?><option value="<?= h($o) ?>" <?= (string)$val === (string)$o ? 'selected' : '' ?>><?= h($o === '' ? '(none)' : $o) ?></option><?php endforeach; ?></select>
+<section class="card ent"><div class="card__h"><h2>Sheet entry</h2><span class="muted tiny">every column of the sheet · saved straight into the dashboards</span></div>
+<div class="ent-tabs"><?php foreach ($leds as $lk2 => $L2): ?><a class="ent-tab <?= $lk2 === $led ? 'on' : '' ?>" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $lk2, 'range' => $P['key'], 'month' => $P['month']])) ?>"><?= h($L2['label']) ?></a><?php endforeach; ?></div>
+<form method="post" class="ent-form"><?= csrf_field() ?><input type="hidden" name="action" value="led_save"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="rid" value="<?= $erow ? (int)$erow['_id'] : 0 ?>">
+<?php $fdraw = function (array $fd) use ($erow, $today) { [$c, $lb, $ty] = $fd; $opts = $fd[3] ?? []; $req = !empty($fd[4]); $val = $erow[$c] ?? ($ty === 'date' && $req ? $today : ''); if ($ty === 'bool') { $val = $erow ? (int)$erow[$c] : ($c === 'connected' ? 1 : 0); } ?>
+<label class="field <?= $ty === 'long' ? 'ent-w2' : '' ?>"><span><?= h($lb) ?><?= $req ? ' *' : '' ?></span>
+<?php if ($ty === 'sel'): ?><select name="<?= h($c) ?>" data-pv="<?= h($c) ?>"><?php foreach ($opts as $o): ?><option value="<?= h($o) ?>" <?= (string)$val === (string)$o ? 'selected' : '' ?>><?= h($o === '' ? '(none)' : $o) ?></option><?php endforeach; ?></select>
 <?php elseif ($ty === 'bool'): ?><select name="<?= h($c) ?>"><option value="1" <?= $val ? 'selected' : '' ?>>Yes</option><option value="0" <?= $val ? '' : 'selected' ?>>No</option></select>
-<?php elseif ($ty === 'date'): ?><input type="date" name="<?= h($c) ?>" value="<?= h((string)$val) ?>"<?= $req ? ' required' : '' ?>>
-<?php elseif ($ty === 'num' || $ty === 'int'): ?><input name="<?= h($c) ?>" inputmode="decimal" value="<?= $val !== '' && (float)$val != 0 ? h((string)(float)$val) : '' ?>">
-<?php else: ?><input name="<?= h($c) ?>" value="<?= h((string)$val) ?>" maxlength="<?= $ty === 'long' ? 600 : 200 ?>"<?= $req ? ' required' : '' ?>><?php endif; ?></label>
-<?php endforeach; ?>
-<?php if ($needsWho && $whoList && !$erow): ?><label class="field"><span>For person</span><select name="who"><?php foreach ($whoList as $wu): ?><option value="<?= (int)$wu['id'] ?>"><?= h($wu['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+<?php elseif ($ty === 'date'): ?><input type="date" name="<?= h($c) ?>" data-pv="<?= h($c) ?>" value="<?= h((string)$val) ?>"<?= $req ? ' required' : '' ?>>
+<?php elseif ($ty === 'num' || $ty === 'int'): ?><input name="<?= h($c) ?>" data-pv="<?= h($c) ?>" inputmode="decimal" placeholder="0" value="<?= $val !== '' && (float)$val != 0 ? h((string)(float)$val) : '' ?>"<?= $req ? ' required' : '' ?>>
+<?php else: ?><input name="<?= h($c) ?>" data-pv="<?= h($c) ?>" value="<?= h((string)$val) ?>" maxlength="<?= $ty === 'long' ? 600 : 200 ?>"<?= $req ? ' required' : '' ?>><?php endif; ?></label>
+<?php };
+$grpA = []; $grpB = []; foreach ($LD['fields'] as $fd) { if (in_array($fd[2], ['num', 'int'], true)) { $grpB[] = $fd; } else { $grpA[] = $fd; } }
+$pvAmt = $grpB[0] ?? null; $pvRows = array_slice($grpA, 0, 4); ?>
+<div class="ent-split"><div class="ent-fm">
+<div class="ent-grp"><h3>Details</h3><div class="ent-grid"><?php foreach ($grpA as $fd) { $fdraw($fd); } ?>
+<?php if ($needsWho && $whoList && !$erow): ?><label class="field"><span>For person</span><select name="who"><?php foreach ($whoList as $wu): ?><option value="<?= (int)$wu['id'] ?>"><?= h($wu['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?></div></div>
+<?php if ($grpB): ?><div class="ent-grp"><h3>Numbers</h3><div class="ent-grid"><?php foreach ($grpB as $fd) { $fdraw($fd); } ?></div></div><?php endif; ?>
 </div>
-<p style="margin:14px 0 0"><button class="btn"><?= $erow ? 'Save changes' : 'Add row' ?></button> <?php if ($erow): ?><a class="btn btn--ghost" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $led])) ?>">Cancel</a><?php endif; ?></p></form>
-<form method="get" style="margin:18px 0 10px;display:flex;gap:8px;flex-wrap:wrap"><input type="hidden" name="p" value="onlineteam"><input type="hidden" name="lane" value="<?= h($lane) ?>"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="range" value="<?= h($P['key']) ?>"><input type="hidden" name="month" value="<?= h($P['month']) ?>"><input name="q" value="<?= h($q) ?>" placeholder="Search this sheet" style="max-width:260px"><button class="btn btn--sm btn--ghost">Search</button><span class="muted tiny" style="align-self:center"><?= count($ledRows) ?> rows<?= isset($LD['date']) ? ' · ' . h($P['label']) : ' · latest 200' ?></span></form>
+<aside class="ent-pv"><span class="ent-pvt"><?= $erow ? 'Editing this row' : 'Entry preview' ?></span>
+<?php if ($pvAmt): ?><b class="ent-amt" data-pvamt="<?= h($pvAmt[0]) ?>"><?= h($pvAmt[1]) ?>: 0</b><?php endif; ?>
+<?php foreach ($pvRows as $fd): ?><div class="ent-ln"><span><?= h($fd[1]) ?></span><em data-pvout="<?= h($fd[0]) ?>">-</em></div><?php endforeach; ?>
+<button class="btn ent-wide"><?= $erow ? 'Save changes' : 'Add row' ?></button>
+<?php if ($erow): ?><a class="btn btn--ghost ent-wide" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $led])) ?>">Cancel</a><?php endif; ?></aside></div></form>
+<form method="get" class="ent-search"><input type="hidden" name="p" value="onlineteam"><input type="hidden" name="lane" value="<?= h($lane) ?>"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="range" value="<?= h($P['key']) ?>"><input type="hidden" name="month" value="<?= h($P['month']) ?>"><input name="q" value="<?= h($q) ?>" placeholder="Search this sheet" style="max-width:260px"><button class="btn btn--sm btn--ghost">Search</button><span class="muted tiny" style="align-self:center"><?= count($ledRows) ?> rows<?= isset($LD['date']) ? ' · ' . h($P['label']) : ' · latest 200' ?></span></form>
 <div class="tblwrap"><table class="tbl"><thead><tr><?php foreach ($LD['fields'] as $fd): ?><th class="<?= in_array($fd[2], ['num', 'int'], true) ? 'r' : '' ?>"><?= h($fd[1]) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
 <?php foreach ($ledRows as $r): ?><tr><?php foreach ($LD['fields'] as $fd): [$c, , $ty] = $fd; $x = $r[$c] ?? ''; ?><td class="<?= in_array($ty, ['num', 'int'], true) ? 'r' : '' ?>" style="<?= in_array($ty, ['long', 'text'], true) ? 'white-space:normal;max-width:240px' : '' ?>"><?php
  if ($ty === 'bool') { echo $x ? 'Yes' : 'No'; } elseif ($ty === 'num' || $ty === 'int') { echo (float)$x != 0 ? h(number_format((float)$x, 2, '.', ',')) : '-'; } elseif ($ty === 'url') { echo $x !== '' ? '<a href="' . h((string)$x) . '" target="_blank" rel="noopener noreferrer">Open</a>' : ''; } else { echo h((string)$x); } ?></td><?php endforeach; ?>
@@ -148,9 +164,7 @@ $needsWho = in_array($LD['table'], ['sales_orders', 'sales_calls', 'cr_log', 'gw
 <?php if ($isAdm): $assigned = ot_assigned($lane); $emps = $pdo->query("SELECT id, name, designation FROM users WHERE active = 1 AND role IN ('employee','admin') ORDER BY name")->fetchAll(); $kinds = ot_lane_kinds($lane); ?>
 <section class="card"><div class="card__h"><h2>Assign this dashboard</h2><span class="muted tiny">tick the people who fill it · people with a matching designation are included automatically</span></div>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="assign"><div class="formrow" style="gap:8px 18px"><?php foreach ($emps as $em): ?><label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" name="people[]" value="<?= (int)$em['id'] ?>" <?= in_array((int)$em['id'], $assigned, true) ? 'checked' : '' ?> style="width:auto;min-height:0"><?= h($em['name']) ?><?= $em['designation'] ? ' <span class="muted tiny">' . h($em['designation']) . '</span>' : '' ?></label><?php endforeach; ?></div><p style="margin:14px 0 0"><button class="btn btn--sm">Save people</button></p></form>
-<?php if ($kinds): ?><hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><form method="post" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><?= csrf_field() ?><span><strong>Google Sheet sync:</strong> <span class="chip <?= $paused ? '' : 'chip--warn' ?>"><?= $paused ? 'Paused' : 'Running' ?></span></span>
-<?php if ($paused): ?><input type="hidden" name="action" value="pause_off"><button class="btn btn--sm btn--ghost" data-confirm-submit="Turn the Google Sheet sync back on? It can overwrite rows typed in this dashboard.">Turn sheet sync back on</button><?php else: ?><input type="hidden" name="action" value="pause_on"><button class="btn btn--sm">Pause sheet sync (use this dashboard only)</button><?php endif; ?>
-<span class="muted tiny">While the sheet sync is running it replaces the rows typed here every few minutes, so pause it once the team fills this dashboard.</span></form><?php endif; ?></section>
+</section>
 <?php endif; ?>
 
 <?php if ($canFill($lane)): ?>
