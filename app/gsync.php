@@ -78,6 +78,7 @@ function gsync_run(int $id): string
     $st = $pdo->prepare('SELECT * FROM gsync_links WHERE id = ?'); $st->execute([$id]);
     $l = $st->fetch();
     if (!$l) { return 'Link not found.'; }
+    if (function_exists('ot_sheet_paused') && ot_sheet_paused((string)$l['kind'])) { return 'Paused: this sheet is now filled in the role dashboard.'; }
     $pdo->prepare('UPDATE gsync_links SET last_run = ? WHERE id = ?')->execute([date('Y-m-d H:i:s'), $id]); // claim it first so two visitors do not both run it
     $tmp = '';
     try {

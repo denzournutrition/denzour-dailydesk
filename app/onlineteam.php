@@ -72,7 +72,7 @@ function ot_lane_people(string $lane): array
     $o = []; foreach (db()->query("SELECT id, name, designation FROM users WHERE active = 1 AND role IN ('employee','admin') ORDER BY name")->fetchAll() as $u) { if (ot_in_lane($u, $lane)) { $o[] = $u; } }
     return $o;
 }
-function ot_in_lane(array $u, string $lane): bool { foreach (OT_WHO[$lane] as $kw) { if (stripos((string)($u['designation'] ?? ''), $kw) !== false) { return true; } } return false; }
+function ot_in_lane(array $u, string $lane): bool { if (in_array((int)($u['id'] ?? 0), ot_assigned($lane), true)) { return true; } foreach (OT_WHO[$lane] as $kw) { if (stripos((string)($u['designation'] ?? ''), $kw) !== false) { return true; } } return false; }
 function ot_my_lanes(array $u): array { return array_values(array_filter(array_keys(OT_LANES), fn($l) => ot_in_lane($u, $l))); }
 function ot_may_view(array $u): bool { return in_array($u['role'] ?? '', ['admin', 'ceo'], true) || !empty($u['dash_access']); }
 function ot_ymd(string $col = 'ym', string $dcol = 'day'): string { return "($col || '-' || printf('%02d', $dcol))"; }

@@ -12,6 +12,7 @@ require __DIR__ . '/pdf.php';
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/pfcatalog.php';
 require __DIR__ . '/offline.php';
+require __DIR__ . '/otsheet.php';
 require __DIR__ . '/onlineteam.php';
 require __DIR__ . '/gsync.php';
 require __DIR__ . '/track.php';

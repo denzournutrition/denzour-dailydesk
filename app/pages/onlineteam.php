@@ -21,6 +21,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $t = []; foreach ((array)($_POST['t'] ?? []) as $k => $v) { $v = (float)str_replace(',', '', (string)$v); if ($v > 0) { $t[(string)$k] = $v; } }
         set_setting('ot_targets', json_encode($t)); flash('ok', 'Targets saved.'); redirect(url('onlineteam', ['tab' => 'targets']));
     }
+    if ($lane !== '' && $isAdm && $act === 'assign') {
+        $as = ot_assign(); $as[$lane] = array_values(array_unique(array_map('intval', (array)($_POST['people'] ?? [])))); set_setting('ot_assign', json_encode($as)); flash('ok', 'Assigned people saved.');
+        redirect(url('onlineteam', ['lane' => $lane]));
+    }
+    if ($lane !== '' && $isAdm && in_array($act, ['pause_on', 'pause_off'], true)) {
+        foreach (ot_lane_kinds($lane) as $kd) { set_setting('ot_pause_' . $kd, $act === 'pause_on' ? '1' : '0'); }
+        flash('ok', $act === 'pause_on' ? 'Google Sheet sync paused. This dashboard is now the only place to fill.' : 'Google Sheet sync is running again. It can overwrite rows typed here.');
+        redirect(url('onlineteam', ['lane' => $lane]));
+    }
+    $led = (string)($_POST['led'] ?? ''); if ($lane !== '' && !isset(OT_LEDGERS[$lane][$led])) { $led = ''; }
+    if ($lane !== '' && $led !== '' && $canFill($lane) && in_array($act, ['led_save', 'led_del'], true)) {
+        $rid = (int)($_POST['rid'] ?? 0);
+        $who = $isAdm && (int)($_POST['who'] ?? 0) > 0 ? (int)$_POST['who'] : (int)$me['id'];
+        $lt = OT_LEDGERS[$lane][$led]['table'];
+        if ($act === 'led_del') { ot_led_delete($lane, $led, $rid); flash('ok', 'Row removed.'); }
+        else { $e = ot_led_save($lane, $led, $rid, $_POST, $who); $e === '' ? flash('ok', $rid ? 'Row updated.' : 'Row added. Every dashboard that reads this sheet is updated.') : flash('error', $e); }
+        redirect(url('onlineteam', ['lane' => $lane, 'led' => $led]));
+    }
     if ($lane !== '' && $canFill($lane)) {
         if ($act === 'numbers') { ot_save_numbers($lane, $d, (int)$me['id'], $_POST); flash('ok', 'Numbers saved for ' . fmt_date($d) . '.'); }
         elseif ($act === 'work_add') { $e = ot_add_work($lane, $d, (int)$me['id'], $_POST); $e === '' ? flash('ok', 'Work added.') : flash('error', $e); }
@@ -97,6 +115,43 @@ $pctK = array_values(array_filter($kp, fn($k) => $k[3] === 'pct'));
 <?php if ($bs): $doneS = $LG['done']; $nd = 0; $no = 0; foreach ($bs as $r) { in_array($r['status'], $doneS, true) ? $nd += $r['n'] : $no += $r['n']; } ?>
 <section class="card"><div class="card__h"><h2>Finished work</h2></div><div class="gauges" style="grid-template-columns:1fr"><?= ch_gauge($nd + $no > 0 ? $nd * 100 / ($nd + $no) : 0, 100, ($nd + $no > 0 ? round($nd * 100 / ($nd + $no)) : 0) . '%', $nd . ' finished, ' . $no . ' still open', ['bad' => 30, 'warn' => 60]) ?></div></section><?php endif; ?>
 </div><?php endif; ?>
+
+<?php if (!empty(OT_LEDGERS[$lane]) && $canFill($lane)): $leds = OT_LEDGERS[$lane]; $led = (string)($_GET['led'] ?? ''); if (!isset($leds[$led])) { $led = (string)array_key_first($leds); } $LD = $leds[$led];
+$q = trim((string)($_GET['q'] ?? '')); $editId = (int)($_GET['edit'] ?? 0); $erow = $editId ? ot_led_get($lane, $led, $editId) : null;
+$ledRows = ot_led_rows($lane, $led, $me, $mayAll, $f, $t, $q);
+$paused = ot_lane_kinds($lane) && ot_sheet_paused(ot_lane_kinds($lane)[0]);
+$whoList = $isAdm ? ($pp ?: $pdo->query("SELECT id, name FROM users WHERE active = 1 AND role = 'employee' ORDER BY name")->fetchAll()) : [];
+$needsWho = in_array($LD['table'], ['sales_orders', 'sales_calls', 'cr_log', 'gw_log'], true); ?>
+<section class="card"><div class="card__h"><h2>Sheet entry</h2><span class="muted tiny">the same columns as the Google Sheet · saved straight into the dashboards</span></div>
+<div class="pagehead__r" style="margin:0 0 14px;flex-wrap:wrap"><?php foreach ($leds as $lk2 => $L2): ?><a class="btn btn--sm <?= $lk2 === $led ? '' : 'btn--ghost' ?>" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $lk2, 'range' => $P['key'], 'month' => $P['month']])) ?>"><?= h($L2['label']) ?></a><?php endforeach; ?></div>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="led_save"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="rid" value="<?= $erow ? (int)$erow['_id'] : 0 ?>">
+<div class="formrow"><?php foreach ($LD['fields'] as $fd): [$c, $lb, $ty] = $fd; $opts = $fd[3] ?? []; $req = !empty($fd[4]); $val = $erow[$c] ?? ($ty === 'date' && $req ? $today : ''); if ($ty === 'bool') { $val = $erow ? (int)$erow[$c] : ($c === 'connected' ? 1 : 0); } ?>
+<label class="field <?= $ty === 'long' ? 'grow' : '' ?>"><span><?= h($lb) ?><?= $req ? ' *' : '' ?></span>
+<?php if ($ty === 'sel'): ?><select name="<?= h($c) ?>"><?php foreach ($opts as $o): ?><option value="<?= h($o) ?>" <?= (string)$val === (string)$o ? 'selected' : '' ?>><?= h($o === '' ? '(none)' : $o) ?></option><?php endforeach; ?></select>
+<?php elseif ($ty === 'bool'): ?><select name="<?= h($c) ?>"><option value="1" <?= $val ? 'selected' : '' ?>>Yes</option><option value="0" <?= $val ? '' : 'selected' ?>>No</option></select>
+<?php elseif ($ty === 'date'): ?><input type="date" name="<?= h($c) ?>" value="<?= h((string)$val) ?>"<?= $req ? ' required' : '' ?>>
+<?php elseif ($ty === 'num' || $ty === 'int'): ?><input name="<?= h($c) ?>" inputmode="decimal" value="<?= $val !== '' && (float)$val != 0 ? h((string)(float)$val) : '' ?>">
+<?php else: ?><input name="<?= h($c) ?>" value="<?= h((string)$val) ?>" maxlength="<?= $ty === 'long' ? 600 : 200 ?>"<?= $req ? ' required' : '' ?>><?php endif; ?></label>
+<?php endforeach; ?>
+<?php if ($needsWho && $whoList && !$erow): ?><label class="field"><span>For person</span><select name="who"><?php foreach ($whoList as $wu): ?><option value="<?= (int)$wu['id'] ?>"><?= h($wu['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+</div>
+<p style="margin:14px 0 0"><button class="btn"><?= $erow ? 'Save changes' : 'Add row' ?></button> <?php if ($erow): ?><a class="btn btn--ghost" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $led])) ?>">Cancel</a><?php endif; ?></p></form>
+<form method="get" style="margin:18px 0 10px;display:flex;gap:8px;flex-wrap:wrap"><input type="hidden" name="p" value="onlineteam"><input type="hidden" name="lane" value="<?= h($lane) ?>"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="range" value="<?= h($P['key']) ?>"><input type="hidden" name="month" value="<?= h($P['month']) ?>"><input name="q" value="<?= h($q) ?>" placeholder="Search this sheet" style="max-width:260px"><button class="btn btn--sm btn--ghost">Search</button><span class="muted tiny" style="align-self:center"><?= count($ledRows) ?> rows<?= isset($LD['date']) ? ' · ' . h($P['label']) : ' · latest 200' ?></span></form>
+<div class="tblwrap"><table class="tbl"><thead><tr><?php foreach ($LD['fields'] as $fd): ?><th class="<?= in_array($fd[2], ['num', 'int'], true) ? 'r' : '' ?>"><?= h($fd[1]) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
+<?php foreach ($ledRows as $r): ?><tr><?php foreach ($LD['fields'] as $fd): [$c, , $ty] = $fd; $x = $r[$c] ?? ''; ?><td class="<?= in_array($ty, ['num', 'int'], true) ? 'r' : '' ?>" style="<?= in_array($ty, ['long', 'text'], true) ? 'white-space:normal;max-width:240px' : '' ?>"><?php
+ if ($ty === 'bool') { echo $x ? 'Yes' : 'No'; } elseif ($ty === 'num' || $ty === 'int') { echo (float)$x != 0 ? h(number_format((float)$x, 2, '.', ',')) : '-'; } elseif ($ty === 'url') { echo $x !== '' ? '<a href="' . h((string)$x) . '" target="_blank" rel="noopener noreferrer">Open</a>' : ''; } else { echo h((string)$x); } ?></td><?php endforeach; ?>
+<td style="white-space:nowrap"><a class="btn btn--sm btn--ghost" href="<?= h(url('onlineteam', ['lane' => $lane, 'led' => $led, 'edit' => $r['_id'], 'range' => $P['key'], 'month' => $P['month']])) ?>">Edit</a>
+<form method="post" style="display:inline" data-confirm-submit="Remove this row?"><?= csrf_field() ?><input type="hidden" name="action" value="led_del"><input type="hidden" name="led" value="<?= h($led) ?>"><input type="hidden" name="rid" value="<?= (int)$r['_id'] ?>"><button class="btn btn--sm btn--ghost">Remove</button></form></td></tr>
+<?php endforeach; if (!$ledRows): ?><tr><td colspan="<?= count($LD['fields']) + 1 ?>" class="muted">No rows yet. Add the first one above.</td></tr><?php endif; ?></tbody></table></div></section>
+<?php endif; ?>
+
+<?php if ($isAdm): $assigned = ot_assigned($lane); $emps = $pdo->query("SELECT id, name, designation FROM users WHERE active = 1 AND role IN ('employee','admin') ORDER BY name")->fetchAll(); $kinds = ot_lane_kinds($lane); ?>
+<section class="card"><div class="card__h"><h2>Assign this dashboard</h2><span class="muted tiny">tick the people who fill it · people with a matching designation are included automatically</span></div>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="assign"><div class="formrow" style="gap:8px 18px"><?php foreach ($emps as $em): ?><label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" name="people[]" value="<?= (int)$em['id'] ?>" <?= in_array((int)$em['id'], $assigned, true) ? 'checked' : '' ?> style="width:auto;min-height:0"><?= h($em['name']) ?><?= $em['designation'] ? ' <span class="muted tiny">' . h($em['designation']) . '</span>' : '' ?></label><?php endforeach; ?></div><p style="margin:14px 0 0"><button class="btn btn--sm">Save people</button></p></form>
+<?php if ($kinds): ?><hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><form method="post" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><?= csrf_field() ?><span><strong>Google Sheet sync:</strong> <span class="chip <?= $paused ? '' : 'chip--warn' ?>"><?= $paused ? 'Paused' : 'Running' ?></span></span>
+<?php if ($paused): ?><input type="hidden" name="action" value="pause_off"><button class="btn btn--sm btn--ghost" data-confirm-submit="Turn the Google Sheet sync back on? It can overwrite rows typed in this dashboard.">Turn sheet sync back on</button><?php else: ?><input type="hidden" name="action" value="pause_on"><button class="btn btn--sm">Pause sheet sync (use this dashboard only)</button><?php endif; ?>
+<span class="muted tiny">While the sheet sync is running it replaces the rows typed here every few minutes, so pause it once the team fills this dashboard.</span></form><?php endif; ?></section>
+<?php endif; ?>
 
 <?php if ($canFill($lane)): ?>
 <section class="card"><div class="card__h"><h2>Add work</h2><span class="muted tiny">one line for each piece of work · paste the link so everyone can open it</span></div>
