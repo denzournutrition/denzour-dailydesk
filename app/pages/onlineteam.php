@@ -89,13 +89,13 @@ $heroK = $lane ? array_slice(ot_kpis($lane, $f, $t), 0, 3) : []; ?>
 
 <?php if ($lane === ''): ?>
 <?php $nFill = 0; $wl = $pdo->prepare('SELECT COUNT(*) n, COALESCE(SUM(hours),0) h FROM ot_work WHERE day BETWEEN ? AND ?'); $wl->execute([$f, $t]); $wl = $wl->fetch();
-foreach (OT_LANES as $lk => $_) { if (ot_filled_today($lk)) { $nFill++; } } ?>
+$hubLanes = $mayAll ? array_keys(OT_LANES) : $myLanes; foreach ($hubLanes as $lk) { if (ot_filled_today($lk)) { $nFill++; } } ?>
 <div class="kpis kpis--3">
-  <?= $kpiHtml(['fill', 'Roles filled today', (float)$nFill, 'int', 'out of ' . count(OT_LANES) . ' roles', null]) ?>
+  <?= $kpiHtml(['fill', 'Roles filled today', (float)$nFill, 'int', 'out of ' . count($hubLanes) . ($mayAll ? ' roles' : ' of your dashboards'), null]) ?>
   <?= $kpiHtml(['wl', 'Work lines logged', (float)$wl['n'], 'int', h($P['label']), null]) ?>
   <?= $kpiHtml(['hr', 'Hours logged', (float)$wl['h'], 'int', 'design, video, SEO and more', null]) ?>
 </div>
-<section class="card"><div class="card__h"><h2>All roles</h2><span class="muted tiny"><?= h($P['label']) ?> · click a role to open its dashboard</span></div>
+<section class="card"><div class="card__h"><h2><?= $mayAll ? 'All roles' : 'My dashboards' ?></h2><span class="muted tiny"><?= h($P['label']) ?> · click one to open it</span></div>
 <div class="tblwrap"><table class="tbl"><thead><tr><th>Role</th><th>Who</th><th>Today</th><th colspan="4">Key numbers</th></tr></thead><tbody>
 <?php foreach (OT_LANES as $lk => $L): if (!$mayAll && !in_array($lk, $myLanes, true)) { continue; } $kp = ot_kpis($lk, $f, $t); $pp = ot_lane_people($lk); $fl = ot_filled_today($lk); ?>
 <tr><td><strong><a href="<?= h(url('onlineteam', ['lane' => $lk, 'range' => $P['key'], 'month' => $P['month']])) ?>"><?= h($L[0]) ?></a></strong><br><span class="muted tiny"><?= h($L[1]) ?></span></td>

@@ -15,7 +15,7 @@ const OT_LANES = [
     'social'  => ['Social media', 'Posts, reels, reach and followers', ''],
 ];
 /** Words in a person's designation that put them in a lane. One person can be in several lanes. */
-const OT_WHO = ['market' => ['e-commerce', 'ecommerce'], 'recover' => ['inside sales'], 'influ' => ['influencer', 'affiliate'], 'orders' => ['order'], 'perf' => ['performance'],
+const OT_WHO = ['market' => ['e-commerce', 'ecommerce'], 'recover' => ['inside sales'], 'influ' => ['influencer', 'affiliate', 'inside sales'], 'orders' => ['order'], 'perf' => ['performance'],
                 'seo' => ['seo'], 'video' => ['video'], 'graphic' => ['graphic', 'design'], 'social' => ['social']];
 
 /** Numbers typed each day. lane => [key => [label, kind]]. Blank = not entered, so the sheet figure (if any) is used for that day. */
