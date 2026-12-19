@@ -29,6 +29,28 @@ layout_head('Inside Sales');
   </div>
 </div>
 <div style="margin:0 0 12px"><?= period_bar('salesdash', $P) ?></div>
+<?php
+// Influencer marketing: the same person also runs influencer and affiliate work, so it sits on this page too
+$infF = $P['isMonth'] ? $month . '-01' : $P['from']; $infT = min($P['isMonth'] ? $month . '-31' : $P['to'], $today);
+$infK = ot_kpis('influ', $infF, $infT); $infCodes = []; $infWork = [];
+try { $st = db()->prepare("SELECT code, COUNT(*) n, COALESCE(SUM(amount),0) s FROM inf_order WHERE kind = 'sale' AND day BETWEEN ? AND ? GROUP BY code ORDER BY s DESC LIMIT 6"); $st->execute([$infF, $infT]); $infCodes = $st->fetchAll(); } catch (Throwable $e) { }
+try { $st = db()->prepare("SELECT w.day, w.title, w.c1, w.c2, w.status, w.link, u.name FROM ot_work w LEFT JOIN users u ON u.id = w.user_id WHERE w.lane = 'influ' AND w.day BETWEEN ? AND ? ORDER BY w.day DESC, w.id DESC LIMIT 8"); $st->execute([$infF, $infT]); $infWork = $st->fetchAll(); } catch (Throwable $e) { }
+$infIc = ['money' => 'bag', 'int' => 'trend', 'pct' => 'check', 'x' => 'target', 'dec' => 'target'];
+?>
+<section class="card" aria-label="Influencer marketing" style="margin-bottom:16px">
+  <div class="card__h"><h2>Influencer marketing</h2><span class="muted tiny"><?= h($label) ?> · <a href="<?= h(url('onlineteam', ['lane' => 'influ'])) ?>">Open the influencer dashboard</a></span></div>
+  <div class="kpis" style="margin-bottom:16px"><?php foreach (array_slice($infK, 0, 4) as $k): ?>
+    <div class="kpi"><div class="kpi__top"><span class="kpi__l"><?= h($k[1]) ?></span><span class="kpi__ic"><?= icon($infIc[$k[3]] ?? 'trend') ?></span></div><strong class="kpi__v"><?= h(ot_fmt($k[2], $k[3])) ?></strong><div class="kpi__s"><?= h($k[4]) ?></div></div>
+  <?php endforeach; ?></div>
+  <div class="dash__2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+    <div><h3 class="tiny muted" style="margin:0 0 6px">Top codes</h3>
+    <?php if ($infCodes): ?><div class="tblwrap"><table class="tbl"><thead><tr><th>Code</th><th class="r">Orders</th><th class="r">Sales</th></tr></thead><tbody><?php foreach ($infCodes as $c): ?><tr><td><strong><?= h($c['code']) ?></strong></td><td class="r"><?= (int)$c['n'] ?></td><td class="r"><?= h(ot_fmt((float)$c['s'], 'money')) ?></td></tr><?php endforeach; ?></tbody></table></div>
+    <?php else: ?><p class="muted tiny">No code orders in this period yet.</p><?php endif; ?></div>
+    <div><h3 class="tiny muted" style="margin:0 0 6px">Latest influencer work</h3>
+    <?php if ($infWork): ?><div class="tblwrap"><table class="tbl"><thead><tr><th>Day</th><th>Influencer</th><th>Work</th><th>By</th></tr></thead><tbody><?php foreach ($infWork as $w): ?><tr><td><?= h(fmt_date($w['day'])) ?></td><td><?= $w['link'] ? '<a href="' . h($w['link']) . '" target="_blank" rel="noopener">' . h($w['title']) . '</a>' : h($w['title']) ?></td><td><?= h(trim($w['c1'] . ' ' . $w['c2'])) ?></td><td><?= h((string)$w['name']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+    <?php else: ?><p class="muted tiny">No influencer work logged in this period yet.</p><?php endif; ?></div>
+  </div>
+</section>
 <?php if ($P['isMonth']) { bhanu_combined_card($month); track_person_panel($month, 'bhanu', 'Bhanu · Inside Sales'); } ?>
 
 <section class="card tgt" aria-label="Team target">
